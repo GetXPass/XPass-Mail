@@ -1,6 +1,6 @@
 ﻿const en = {
     inbox: 'Inbox',
-    overview: 'Overview',
+    overview: 'Today',
     mail: 'Mail',
     compose: 'Compose',
     drafts: 'Drafts',

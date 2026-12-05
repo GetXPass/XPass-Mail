@@ -12,7 +12,16 @@
       <Icon :icon="item.icon" width="20" height="20" />
       <span class="mnav-label">{{ item.label }}</span>
     </button>
-    <button type="button" class="mnav-item mnav-more" @click="toggleDrawer">
+    <button
+      type="button"
+      class="mnav-item mnav-more"
+      :class="{ 'is-active': isMoreActive }"
+      :aria-current="isMoreActive ? 'page' : undefined"
+      :aria-expanded="uiStore.asideShow"
+      aria-controls="workspace-sidebar"
+      aria-label="Open all navigation"
+      @click="toggleDrawer"
+    >
       <Icon icon="fluent:apps-20-regular" width="20" height="20" />
       <span class="mnav-label">More</span>
     </button>
@@ -32,17 +41,18 @@ const uiStore = useUiStore()
 
 const isMobile = ref(window.innerWidth <= 700)
 
-// The five most-used destinations. Permission-gated; anything the member
-// cannot reach is simply omitted, so the bar never shows a dead item.
+// The phone bar follows the Blueprint's five destinations. Permission-gated
+// destinations are omitted rather than exposing an action the member cannot
+// open; the full workspace remains available through More.
 const PRIMARY = [
-  { label: 'Overview', routeName: 'overview', icon: 'solar:widget-2-line-duotone', perm: null, match: ['overview'] },
+  { label: 'Today', routeName: 'overview', icon: 'solar:widget-2-line-duotone', perm: null, match: ['overview'] },
   { label: 'Mail', routeName: 'email', icon: 'hugeicons:mailbox-01', perm: null, match: ['email', 'mail', 'mail-folder', 'content', 'message-detail', 'send', 'draft', 'star'] },
-  { label: 'CRM', routeName: 'crm-overview', icon: 'fluent:people-community-20-regular', perm: 'contacts:query', match: ['crm-overview', 'crm-contacts', 'crm-leads', 'crm-deals', 'crm-tasks', 'crm-companies', 'crm-pipelines'] },
-  { label: 'Finance', routeName: 'finance', icon: 'fluent:building-bank-20-regular', perm: 'finance:view', match: ['finance'] },
-  { label: 'Documents', routeName: 'documents', icon: 'fluent:document-folder-20-regular', perm: 'documents:query', match: ['documents'] },
+  { label: 'Shared', routeName: 'support-inbox', icon: 'fluent:chat-help-20-regular', perm: 'mailbox:query', match: ['support-inbox', 'mail-shared-inbox'] },
+  { label: 'Requests', routeName: 'requests', icon: 'fluent:chat-add-20-regular', perm: 'requests:query', match: ['requests', 'request-detail', 'approvals'] },
 ]
 
 const items = computed(() => PRIMARY.filter(item => !item.perm || hasPerm(item.perm)))
+const isMoreActive = computed(() => !items.value.some(isActive))
 
 function isActive(item) {
   const name = route.name
@@ -53,6 +63,7 @@ function isActive(item) {
 }
 
 function navigate(item) {
+  uiStore.asideShow = false
   if (route.name === item.routeName) return
   router.push({ name: item.routeName }).catch(() => {})
 }
@@ -60,7 +71,7 @@ function navigate(item) {
 function toggleDrawer() {
   // Open the full sidebar drawer (the existing mobile aside) so the member
   // can reach everything else without a separate menu system.
-  uiStore.asideShow = true
+  uiStore.asideShow = !uiStore.asideShow
 }
 
 function onResize() {
@@ -87,11 +98,12 @@ onUnmounted(() => window.removeEventListener('resize', onResize))
     align-items: stretch;
     justify-content: space-around;
     gap: 2px;
-    height: 56px;
-    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
-    background: var(--hq-surface, var(--el-bg-color));
-    border-top: 1px solid var(--hq-border, rgba(148, 163, 184, .2));
-    box-shadow: 0 -2px 12px rgba(0, 0, 0, .06);
+    height: calc(66px + env(safe-area-inset-bottom, 0px));
+    padding: 7px 7px calc(7px + env(safe-area-inset-bottom, 0px));
+    background: rgba(12, 10, 9, .94);
+    border-top: 1px solid var(--hq-border);
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, .3);
+    backdrop-filter: blur(18px) saturate(140%);
   }
 }
 
@@ -101,10 +113,10 @@ onUnmounted(() => window.removeEventListener('resize', onResize))
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 4px;
   padding: 2px 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 11px;
   background: transparent;
   color: var(--hq-muted, #6b6b6b);
   cursor: pointer;
@@ -112,7 +124,8 @@ onUnmounted(() => window.removeEventListener('resize', onResize))
 }
 
 .mnav-item.is-active {
-  color: var(--hq-accent, #ff5500);
+  background: rgba(255, 100, 34, .09);
+  color: #ff9362;
 }
 
 .mnav-item.is-active .mnav-label {
@@ -120,7 +133,8 @@ onUnmounted(() => window.removeEventListener('resize', onResize))
 }
 
 .mnav-label {
-  font-size: 10px;
+  font-size: 9px;
+  font-weight: 600;
   line-height: 1.1;
   overflow: hidden;
   text-overflow: ellipsis;

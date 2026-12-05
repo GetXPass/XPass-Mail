@@ -104,11 +104,11 @@ const handleResize = () => {
 
 .block-show {
   position: fixed;
-  inset: 60px 0 0 260px;
+  inset: 64px 0 0 248px;
   z-index: 89;
   background: rgba(0, 0, 0, .28);
   @media (max-width: 767px) {
-    inset: 50px 0 0;
+    inset: 58px 0 0;
   }
   @media (max-width: 767px) {
     border: 0;
@@ -123,15 +123,15 @@ const handleResize = () => {
 
 .show {
   position: fixed;
-  top: 60px;
+  top: 64px;
   bottom: 0;
-  left: 260px;
+  left: 248px;
   z-index: 90;
   width: 280px;
   transition: transform 160ms ease, opacity 160ms ease;
   box-shadow: 12px 0 24px rgba(0, 0, 0, .2);
   @media (max-width: 767px) {
-    top: 50px;
+    top: 58px;
     left: 0;
     width: min(320px, calc(100vw - 42px));
   }
@@ -140,16 +140,16 @@ const handleResize = () => {
 .hide {
   transition: transform 160ms ease, opacity 160ms ease;
   position: fixed;
-  top: 60px;
+  top: 64px;
   bottom: 0;
-  left: 260px;
+  left: 248px;
   z-index: 90;
   width: 280px;
-  transform: translateX(calc(-100% - 260px));
+  transform: translateX(calc(-100% - 248px));
   opacity: 0;
   @media (max-width: 1024px) {
     left: 0;
-    top: 50px;
+    top: 58px;
     width: min(320px, calc(100vw - 42px));
     transform: translateX(-110%);
   }
@@ -161,7 +161,7 @@ const handleResize = () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  height: calc(100% - 60px);
+  height: calc(100% - 64px);
 }
 
 .main-box-hide {
@@ -169,14 +169,22 @@ const handleResize = () => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 0;
-  height: calc(100% - 60px);
+  height: calc(100% - 64px);
 }
 
 
 .main-view {
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--el-bg-color);
+  background: transparent;
+}
+
+@media (max-width: 767px) {
+  .main-box-show,
+  .main-box-hide {
+    height: calc(100% - 58px);
+  }
 }
 
 

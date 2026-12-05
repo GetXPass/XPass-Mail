@@ -698,11 +698,11 @@ onBeforeUnmount(() => {
   font-size: 12px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   height: 100%;
-  padding: 0 14px 0 10px;
+  padding: 0 18px 0 12px;
   position: relative;
-  background: var(--el-bg-color);
+  background: transparent;
   color: var(--el-text-color-primary);
 }
 
@@ -782,8 +782,9 @@ onBeforeUnmount(() => {
 .breadcrumb-item {
   min-width: 0;
   margin-left: 4px;
-  font-weight: bold;
-  font-size: 13px;
+  font-weight: 650;
+  font-size: 12px;
+  letter-spacing: -.01em;
   color: var(--el-text-color-primary);
   overflow: hidden;
   white-space: nowrap;
@@ -802,14 +803,14 @@ onBeforeUnmount(() => {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 32px;
-      padding: 0 10px;
-      border: 1px solid var(--hq-border);
-      border-radius: 6px;
-      background: transparent;
+      height: 38px;
+      padding: 0 13px;
+      border: 1px solid var(--hq-border-strong);
+      border-radius: 10px;
+      background: rgba(255,255,255,.018);
       color: var(--hq-text-secondary);
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 650;
       white-space: nowrap;
       cursor: pointer;
       transition: background-color .15s ease, border-color .15s ease, color .15s ease;
@@ -847,7 +848,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 32px;
+    height: 38px;
     margin-left: 6px;
     padding: 0 0 0 10px;
     border: 0;
@@ -892,7 +893,7 @@ onBeforeUnmount(() => {
   max-height: 70vh;
   overflow-y: auto;
   border: 1px solid var(--hq-border) !important;
-  border-radius: 8px !important;
+  border-radius: 14px !important;
   background: var(--el-bg-color) !important;
 }
 
@@ -951,11 +952,11 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
   color: var(--hq-text-secondary);
   cursor: pointer;
@@ -971,11 +972,11 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   flex: 0 0 auto;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
   color: var(--hq-text-secondary);
   cursor: pointer;

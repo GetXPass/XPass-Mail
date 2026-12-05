@@ -1,8 +1,8 @@
 export const workspaceModules = [
     {
         id: 'overview',
-        name: 'Overview',
-        description: 'Your workspace at a glance',
+        name: 'Today',
+        description: 'Your work and decisions for today',
         icon: 'solar:widget-2-line-duotone',
         group: 'workspace',
         available: true,

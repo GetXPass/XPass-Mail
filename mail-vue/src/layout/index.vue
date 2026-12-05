@@ -38,7 +38,7 @@ import writer from '@/layout/write/index.vue'
 
 const uiStore = useUiStore();
 const writerRef = ref({})
-const isMobile = ref(window.innerWidth < 700)
+const isMobile = ref(window.innerWidth <= 700)
 function handleComposeShortcut(event) {
   const target = event.target
   const isTyping = target instanceof HTMLElement
@@ -48,7 +48,7 @@ function handleComposeShortcut(event) {
   uiStore.openCompose()
 }
 const handleResize = () => {
-  const nextIsMobile = window.innerWidth < 700
+  const nextIsMobile = window.innerWidth <= 700
   if (nextIsMobile === isMobile.value) return
   isMobile.value = nextIsMobile
   uiStore.asideShow = !nextIsMobile
@@ -69,8 +69,8 @@ onBeforeUnmount(() => {
 </script>
 <style lang="scss" scoped>
 .el-aside.aside-collapsed {
-  width: 64px !important;
-  flex: 0 0 64px !important;
+  width: 68px !important;
+  flex: 0 0 68px !important;
 }
 
 .aside-collapsed :deep(.sidebar-header) {
@@ -152,9 +152,9 @@ onBeforeUnmount(() => {
 }
 
 .el-aside {
-  width: 256px !important;
-  flex: 0 0 256px;
-  transition: width 100ms ease, transform 220ms ease;
+  width: 248px !important;
+  flex: 0 0 248px;
+  transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
 }
 
 .layout {
@@ -197,12 +197,15 @@ onBeforeUnmount(() => {
   top: 0;
   left: 0;
   overflow: hidden;
+  background:
+    radial-gradient(circle at 80% -20%, rgba(255, 100, 34, .08), transparent 34rem),
+    var(--hq-page);
 }
 
 .main-container {
   min-height: 0;
   height: 100%;
-  background: var(--el-bg-color);
+  background: transparent;
   overflow: hidden;
   -webkit-overflow-scrolling: touch;
 }
@@ -216,13 +219,13 @@ onBeforeUnmount(() => {
 }
 
 .el-header {
-  flex: 0 0 60px;
-  background: var(--el-bg-color);
+  flex: 0 0 64px;
+  background: transparent;
   border-bottom: solid 1px var(--el-border-color);
   padding: 0;
   @media (max-width: 767px) {
-    height: 50px;
-    flex-basis: 50px;
+    height: 58px;
+    flex-basis: 58px;
   }
 }
 
@@ -234,15 +237,15 @@ onBeforeUnmount(() => {
 
   /* Reserve space for the fixed mobile bottom nav so content is not hidden. */
   .main-container {
-    padding-bottom: 56px;
-    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: 66px;
+    padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 @media (min-width: 701px) and (max-width: 900px) {
   .el-aside {
-    width: 248px !important;
-    flex-basis: 248px;
+    width: 240px !important;
+    flex-basis: 240px;
   }
 }
 

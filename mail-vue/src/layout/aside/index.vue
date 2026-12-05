@@ -411,17 +411,20 @@ watch(() => route.path, () => refreshNavigation().catch(error => console.error(e
   flex-direction: column;
   overflow: hidden;
   border-right: 1px solid var(--hq-border);
-  background: var(--hq-sidebar);
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.018), transparent 22%),
+    linear-gradient(180deg, #0c0a09 0%, #090807 100%);
   color: var(--hq-text);
 }
 
 .sidebar-header {
   display: flex;
-  height: 68px;
-  flex: 0 0 68px;
+  height: 76px;
+  flex: 0 0 76px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 17px;
+  border-bottom: 1px solid rgba(238, 202, 180, .07);
 }
 
 .brand-button {
@@ -435,8 +438,8 @@ watch(() => route.path, () => refreshNavigation().catch(error => console.error(e
 }
 
 .brand-wordmark {
-  width: 168px;
-  height: 42px;
+  width: 152px;
+  height: 38px;
   object-fit: contain;
   object-position: left center;
 }
@@ -509,8 +512,8 @@ html.dark .brand-logo-dark {
 .workspace-navigation {
   display: grid;
   flex: 0 0 auto;
-  gap: 2px;
-  padding: 5px 10px 12px;
+  gap: 5px;
+  padding: 12px 11px 18px;
   border-bottom: 1px solid var(--hq-border);
 }
 
@@ -519,41 +522,44 @@ html.dark .brand-logo-dark {
 }
 
 .navigation-label {
-  padding: 6px 9px 5px;
-  color: var(--hq-muted);
-  font-size: 11px;
-  font-weight: 600;
+  padding: 12px 10px 5px;
+  color: #71665f;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .11em;
+  text-transform: uppercase;
 }
 
 .navigation-item,
 .mail-navigation-item {
   display: flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: 40px;
   align-items: center;
   gap: 10px;
-  padding: 0 10px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
   color: var(--hq-text-secondary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 560;
   text-align: left;
   cursor: pointer;
 }
 
 .navigation-item:hover,
 .mail-navigation-item:hover {
-  background: var(--hq-hover);
+  background: rgba(255,255,255,.035);
   color: var(--hq-text);
 }
 
 .navigation-item.is-active,
 .mail-navigation-item.is-active {
-  background: var(--hq-selected);
-  color: var(--hq-accent-strong);
-  font-weight: 600;
+  background: linear-gradient(90deg, rgba(255,100,34,.14), rgba(255,100,34,.055));
+  color: #ff9a6d;
+  font-weight: 650;
+  box-shadow: inset 2px 0 0 var(--hq-accent), inset 0 0 0 1px rgba(255,100,34,.08);
 }
 
 .navigation-item :deep(svg),
@@ -592,33 +598,34 @@ html.dark .brand-logo-dark {
   display: flex;
   min-width: 0;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 10px;
   color: var(--hq-text-secondary);
 }
 
 .nav-group-row:hover {
-  background: var(--hq-hover);
+  background: rgba(255,255,255,.035);
   color: var(--hq-text);
 }
 
 .nav-group-row.is-active {
-  background: var(--hq-selected);
-  color: var(--hq-accent-strong);
+  background: linear-gradient(90deg, rgba(255,100,34,.14), rgba(255,100,34,.055));
+  color: #ff9a6d;
+  box-shadow: inset 2px 0 0 var(--hq-accent), inset 0 0 0 1px rgba(255,100,34,.08);
 }
 
 .nav-group-main {
   display: flex;
   min-width: 0;
-  min-height: 36px;
+  min-height: 40px;
   flex: 1;
   align-items: center;
   gap: 10px;
   padding: 0 4px 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 10px;
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
