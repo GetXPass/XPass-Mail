@@ -1,0 +1,388 @@
+/* XPass HQ visual foundation.
+   This layer changes presentation only. Business behavior, route guards,
+   mailbox delivery, records and permissions remain owned by their existing
+   components and services. */
+
+:root {
+  --xpass-canvas: #080706;
+  --xpass-canvas-raised: #0d0b0a;
+  --xpass-surface: #12100f;
+  --xpass-surface-raised: #181412;
+  --xpass-surface-hover: #211a17;
+  --xpass-surface-active: #2a1c16;
+  --xpass-border: rgba(238, 202, 180, 0.12);
+  --xpass-border-strong: rgba(238, 202, 180, 0.23);
+  --xpass-border-accent: rgba(255, 100, 34, 0.5);
+  --xpass-text: #f6f0eb;
+  --xpass-text-secondary: #c9bdb4;
+  --xpass-text-muted: #978980;
+  --xpass-text-subtle: #70655e;
+  --xpass-accent: #ff6422;
+  --xpass-accent-hover: #ff7d42;
+  --xpass-accent-soft: rgba(255, 100, 34, 0.13);
+  --xpass-success: #43d590;
+  --xpass-warning: #efb64e;
+  --xpass-danger: #ff716b;
+  --xpass-info: #79a9ff;
+  --xpass-radius-sm: 8px;
+  --xpass-radius-md: 12px;
+  --xpass-radius-lg: 18px;
+  --xpass-radius-xl: 24px;
+  --xpass-shadow-raised: 0 24px 80px rgba(0, 0, 0, 0.3);
+  --xpass-shadow-glow: 0 0 52px rgba(255, 100, 34, 0.1);
+  --xpass-control-duration: 160ms;
+  --xpass-panel-duration: 220ms;
+  --xpass-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Compatibility aliases used by existing HQ screens. */
+  --hq-page: var(--xpass-canvas);
+  --hq-sidebar: var(--xpass-canvas-raised);
+  --hq-surface: var(--xpass-surface);
+  --hq-text: var(--xpass-text);
+  --hq-text-secondary: var(--xpass-text-secondary);
+  --hq-muted: var(--xpass-text-muted);
+  --hq-border: var(--xpass-border);
+  --hq-border-strong: var(--xpass-border-strong);
+  --hq-hover: var(--xpass-surface-hover);
+  --hq-selected: var(--xpass-accent-soft);
+  --hq-accent: var(--xpass-accent);
+  --hq-accent-hover: var(--xpass-accent-hover);
+  --hq-accent-strong: #ff9565;
+  --hq-focus: #ff9565;
+  --hq-danger: var(--xpass-danger);
+  --hq-success: var(--xpass-success);
+  --hq-warning: var(--xpass-warning);
+  --hq-radius-sm: var(--xpass-radius-sm);
+  --hq-radius-md: var(--xpass-radius-md);
+  --hq-radius-lg: var(--xpass-radius-lg);
+}
+
+html.dark {
+  --el-color-primary: var(--xpass-accent);
+  --el-color-primary-dark-2: #d94e14;
+  --el-color-primary-light-3: #ff8250;
+  --el-color-primary-light-5: #ff9f76;
+  --el-color-primary-light-7: #6b3522;
+  --el-color-primary-light-8: #4b281c;
+  --el-color-primary-light-9: #2c1b15;
+  --el-color-success: var(--xpass-success);
+  --el-color-warning: var(--xpass-warning);
+  --el-color-danger: var(--xpass-danger);
+  --el-color-error: var(--xpass-danger);
+  --el-color-info: var(--xpass-info);
+  --el-bg-color-page: var(--xpass-canvas);
+  --el-bg-color: var(--xpass-surface);
+  --el-bg-color-overlay: #191513;
+  --el-fill-color-blank: var(--xpass-surface);
+  --el-fill-color: var(--xpass-surface-hover);
+  --el-fill-color-light: #1a1614;
+  --el-fill-color-lighter: #171311;
+  --el-fill-color-extra-light: #14110f;
+  --el-text-color-primary: var(--xpass-text);
+  --el-text-color-regular: var(--xpass-text-secondary);
+  --el-text-color-secondary: var(--xpass-text-muted);
+  --el-text-color-placeholder: #7d7169;
+  --el-border-color: var(--xpass-border-strong);
+  --el-border-color-light: var(--xpass-border);
+  --el-border-color-lighter: rgba(238, 202, 180, 0.08);
+  --el-mask-color: rgba(2, 2, 2, 0.74);
+  --el-box-shadow-light: 0 18px 60px rgba(0, 0, 0, 0.42);
+}
+
+body {
+  background:
+    radial-gradient(circle at 72% -20%, rgba(255, 93, 22, 0.11), transparent 36rem),
+    radial-gradient(circle at 7% 112%, rgba(135, 64, 31, 0.08), transparent 28rem),
+    var(--xpass-canvas);
+  color: var(--xpass-text);
+  font-family: Manrope, "Segoe UI", sans-serif;
+  font-feature-settings: "ss01" 1, "cv05" 1, "tnum" 1;
+  text-rendering: optimizeLegibility;
+}
+
+body::before {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  content: "";
+  opacity: 0.022;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='4' stitchTiles='stitchTiles'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.72'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: rgba(255, 100, 34, 0.34);
+  color: #fff;
+}
+
+* {
+  scrollbar-color: rgba(255, 130, 76, 0.32) transparent;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--hq-focus);
+  outline-offset: 3px;
+}
+
+.xpass-number,
+[data-number],
+.money-value,
+.metric-value {
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.025em;
+}
+
+.layout,
+.main-container,
+.el-main {
+  background: transparent !important;
+}
+
+.el-header {
+  background: rgba(10, 8, 7, 0.8) !important;
+  border-bottom-color: var(--xpass-border) !important;
+  backdrop-filter: blur(18px) saturate(130%);
+}
+
+.el-button {
+  min-height: 38px;
+  border-radius: 10px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  transition:
+    border-color var(--xpass-control-duration) var(--xpass-ease),
+    background-color var(--xpass-control-duration) var(--xpass-ease),
+    color var(--xpass-control-duration) var(--xpass-ease),
+    transform var(--xpass-control-duration) var(--xpass-ease),
+    box-shadow var(--xpass-control-duration) var(--xpass-ease);
+}
+
+.el-button:hover:not(.is-disabled) {
+  transform: translateY(-1px);
+}
+
+.el-button:active:not(.is-disabled) {
+  transform: translateY(0);
+}
+
+.el-button--primary {
+  border-color: rgba(255, 142, 91, 0.55);
+  background: linear-gradient(180deg, #ff7437 0%, #f45112 100%);
+  box-shadow: 0 8px 24px rgba(255, 83, 18, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.el-button--primary:hover:not(.is-disabled) {
+  box-shadow: 0 12px 32px rgba(255, 83, 18, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.el-button.is-loading,
+.el-button.is-disabled {
+  transform: none;
+  box-shadow: none;
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner,
+.el-input-number .el-input__wrapper,
+.el-date-editor.el-input__wrapper {
+  min-height: 40px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025) !important;
+  box-shadow: 0 0 0 1px var(--xpass-border-strong) inset !important;
+  transition:
+    box-shadow var(--xpass-control-duration) var(--xpass-ease),
+    background-color var(--xpass-control-duration) var(--xpass-ease) !important;
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover,
+.el-textarea__inner:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px var(--xpass-accent) inset, 0 0 0 3px rgba(255, 100, 34, 0.12) !important;
+}
+
+.el-form-item.is-error .el-input__wrapper,
+.el-form-item.is-error .el-select__wrapper,
+.el-form-item.is-error .el-textarea__inner {
+  box-shadow: 0 0 0 1px var(--xpass-danger) inset, 0 0 0 3px rgba(255, 113, 107, 0.1) !important;
+}
+
+.el-dialog,
+.el-drawer,
+.el-popper,
+.el-message-box {
+  border: 1px solid var(--xpass-border-strong) !important;
+  background: rgba(21, 17, 15, 0.98) !important;
+  box-shadow: var(--xpass-shadow-raised), var(--xpass-shadow-glow) !important;
+}
+
+.el-dialog,
+.el-message-box {
+  border-radius: var(--xpass-radius-lg) !important;
+}
+
+.el-dialog__header,
+.el-drawer__header {
+  padding: 22px 24px 16px;
+  border-bottom: 1px solid var(--xpass-border);
+}
+
+.el-dialog__body {
+  padding: 22px 24px;
+}
+
+.el-dialog__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--xpass-border);
+  background: rgba(21, 17, 15, 0.96);
+  backdrop-filter: blur(12px);
+}
+
+.el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: rgba(255, 255, 255, 0.025);
+  --el-table-row-hover-bg-color: rgba(255, 100, 34, 0.055);
+  --el-table-border-color: var(--xpass-border);
+  border-radius: var(--xpass-radius-md);
+  overflow: hidden;
+}
+
+.el-table th.el-table__cell {
+  height: 44px;
+  color: var(--xpass-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+
+.el-table td.el-table__cell {
+  height: 54px;
+}
+
+.el-radio-button__inner {
+  min-height: 36px;
+  padding: 9px 14px;
+  border-color: var(--xpass-border-strong) !important;
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--xpass-text-muted);
+  font-weight: 650;
+  box-shadow: none !important;
+}
+
+.el-radio-button__original-radio:checked + .el-radio-button__inner {
+  border-color: var(--xpass-border-accent) !important;
+  background: var(--xpass-accent-soft) !important;
+  color: #ff9b6e !important;
+}
+
+.el-loading-mask {
+  background: rgba(8, 7, 6, 0.7) !important;
+  backdrop-filter: blur(3px);
+}
+
+.el-loading-spinner .circular {
+  width: 32px;
+  height: 32px;
+}
+
+.el-skeleton__item {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.035), rgba(255, 133, 76, 0.09), rgba(255, 255, 255, 0.035));
+  background-size: 220% 100%;
+  animation: xpass-skeleton 1.4s ease-in-out infinite;
+}
+
+.el-message,
+.el-notification {
+  border: 1px solid var(--xpass-border-strong) !important;
+  border-radius: var(--xpass-radius-md) !important;
+  background: rgba(22, 18, 16, 0.97) !important;
+  box-shadow: var(--xpass-shadow-raised) !important;
+}
+
+@keyframes xpass-skeleton {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (max-width: 700px) {
+  .el-button {
+    min-height: 44px;
+  }
+
+  .el-input__inner,
+  .el-select__input,
+  .el-textarea__inner {
+    font-size: 16px !important;
+  }
+
+  .el-dialog {
+    width: calc(100vw - 16px) !important;
+    max-width: none !important;
+    max-height: calc(100svh - 16px) !important;
+    margin: 8px auto !important;
+    border-radius: var(--xpass-radius-lg) !important;
+  }
+
+  .el-overlay-dialog {
+    overflow-x: hidden !important;
+  }
+
+  .el-dialog__header,
+  .el-dialog__body,
+  .el-dialog__footer {
+    padding-inline: 18px;
+  }
+
+  .el-dialog__body {
+    max-height: calc(100svh - 154px);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .el-dialog .el-form-item {
+    display: block;
+  }
+
+  .el-dialog .el-form-item__label {
+    width: auto !important;
+    height: auto;
+    margin-bottom: 8px;
+    padding: 0;
+    justify-content: flex-start;
+    line-height: 1.35;
+  }
+
+  .el-dialog .el-form-item__content {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0 !important;
+  }
+
+  .el-dialog .el-select,
+  .el-dialog .el-input-number,
+  .el-dialog .el-date-editor {
+    width: 100% !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

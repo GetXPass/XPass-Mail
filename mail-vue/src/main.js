@@ -4,6 +4,7 @@ import router from './router';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import 'nprogress/nprogress.css';
 import './style.css';
+import './styles/xpass-foundation.css';
 import { init, bootstrapState } from '@/init/init.js';
 import { createPinia } from 'pinia';
 import piniaPersistedState from 'pinia-plugin-persistedstate';

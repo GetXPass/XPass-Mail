@@ -86,10 +86,10 @@ button, input, select, textarea {
     overflow-x: hidden;
 }
 
-// A button that reserves an icon slot must either show an icon or reserve no
-// space at all. An icon that fails to resolve renders an empty wrapper, which
-// is exactly the "empty 32px area" then label problem. Collapsing it here
-// fixes every button at once instead of patching page by page.
+/* A button that reserves an icon slot must either show an icon or reserve no
+   space at all. An icon that fails to resolve renders an empty wrapper, which
+   is exactly the "empty 32px area" then label problem. Collapsing it here
+   fixes every button at once instead of patching page by page. */
 .el-button > .el-icon:empty {
     display: none !important;
 }
