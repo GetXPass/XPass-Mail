@@ -36,34 +36,56 @@
         </div>
       </div>
       <div class="container">
-        <el-input-tag  @add-tag="addTagChange" tag-type="primary" @input="inputChange" size="default" v-model="form.receiveEmail" >
-          <template #prefix>
-            <div class="item-title" >{{ $t('recipient') }}</div>
-            <el-select
-                ref="mySelect"
-                class="write-select"
-                popper-class="write-select"
-                :show-arrow="false"
-                :no-match-text="' '"
-                :no-data-text="' '"
-                @visible-change="selectStatusChange"
-                @change="selectChange"
-            >
-              <el-option
-                  v-for="item in selectRecipientList"
-                  :key="item"
-                  :label="item"
-                  :value="item"
-                  style="color: #999896;"
-              />
-            </el-select>
-          </template>
-          <template #suffix>
-            <div style="display: flex;margin-right: 3px;">
-              <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts" />
-            </div>
-          </template>
-        </el-input-tag>
+        <div class="address-fields">
+          <el-input-tag @add-tag="addTagChange" tag-type="primary" @input="value => updateSuggest('receive', value)" size="default" v-model="form.receiveEmail">
+            <template #prefix>
+              <div class="item-title">{{ $t('recipient') }}</div>
+              <el-select ref="mySelect" class="write-select" popper-class="write-select" :show-arrow="false"
+                         :no-match-text="' '" :no-data-text="' '"
+                         @visible-change="status => suggestStatusChange('receive', status)"
+                         @change="value => suggestChange('receive', value)">
+                <el-option v-for="item in selectRecipientList" :key="item" :label="item" :value="item" style="color: #999896;" />
+              </el-select>
+            </template>
+            <template #suffix>
+              <div class="address-actions">
+                <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showCc" @click.stop="openCc">CC</button>
+                <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showBcc" @click.stop="openBcc">BCC</button>
+                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('receive')" />
+              </div>
+            </template>
+          </el-input-tag>
+          <el-input-tag v-if="form.manyType !== 'divide' && showCc" ref="ccInputRef" tag-type="primary" size="default"
+                        v-model="form.ccEmail" @input="value => updateSuggest('cc', value)" @add-tag="addCcTag">
+            <template #prefix>
+              <div class="item-title">{{ $t('cc') }}</div>
+              <el-select ref="ccSelectRef" class="write-select" popper-class="write-select" :show-arrow="false"
+                         :no-match-text="' '" :no-data-text="' '"
+                         @visible-change="status => suggestStatusChange('cc', status)"
+                         @change="value => suggestChange('cc', value)">
+                <el-option v-for="item in ccSuggestList" :key="item" :label="item" :value="item" style="color: #999896;" />
+              </el-select>
+            </template>
+            <template #suffix>
+              <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('cc')" />
+            </template>
+          </el-input-tag>
+          <el-input-tag v-if="form.manyType !== 'divide' && showBcc" ref="bccInputRef" tag-type="primary" size="default"
+                        v-model="form.bccEmail" @input="value => updateSuggest('bcc', value)" @add-tag="addBccTag">
+            <template #prefix>
+              <div class="item-title">{{ $t('bcc') }}</div>
+              <el-select ref="bccSelectRef" class="write-select" popper-class="write-select" :show-arrow="false"
+                         :no-match-text="' '" :no-data-text="' '"
+                         @visible-change="status => suggestStatusChange('bcc', status)"
+                         @change="value => suggestChange('bcc', value)">
+                <el-option v-for="item in bccSuggestList" :key="item" :label="item" :value="item" style="color: #999896;" />
+              </el-select>
+            </template>
+            <template #suffix>
+              <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('bcc')" />
+            </template>
+          </el-input-tag>
+        </div>
         <div class="subject-row">
           <el-input v-model="form.subject" :placeholder="t('subject')" />
           <el-select
@@ -209,12 +231,17 @@ const draftStatus = ref('')
 let draftSaveTimer = null
 let draftStatusTimer = null
 const showContacts = ref(false)
+const contactTarget = ref('receive')
 const templates = ref([])
 const selectedTemplateId = ref(null)
 const quotedContent = ref('')
 const mySelect = ref()
 const ccSelectRef = ref()
 const bccSelectRef = ref()
+const showCc = ref(false)
+const showBcc = ref(false)
+const ccInputRef = ref()
+const bccInputRef = ref()
 const suggestOpen = { receive: false, cc: false, bcc: false }
 const backReply = reactive({
   receiveEmail: [],
@@ -433,7 +460,14 @@ function newDraftContent() {
   return composeWithSignature()
 }
 
-function openContacts() {
+function targetAddressKey() {
+  if (contactTarget.value === 'cc') return 'ccEmail'
+  if (contactTarget.value === 'bcc') return 'bccEmail'
+  return 'receiveEmail'
+}
+
+function openContacts(target = 'receive') {
+  contactTarget.value = target
   showContacts.value = true
   nextTick(() => {
     form[targetAddressKey()].forEach(item => {

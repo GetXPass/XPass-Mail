@@ -28,6 +28,8 @@ import webhookService from './webhook-service';
 import forwardMime from '../utils/forward-mime';
 import sharedMailboxService from './shared-mailbox-service';
 import { isPersonalMailbox, isSharedMailbox } from './mailbox-identity';
+import verifyUtils from '../utils/verify-utils';
+import { parseEmailAddressList } from '../utils/email-address-list';
 
 // A signature belongs to the member's personal mailbox. Shared addresses send as
 // the company, so a member's personal sign-off must never appear there.
@@ -42,6 +44,12 @@ function mailboxTypeOf(accountRow) {
 }
 
 const emailService = {
+
+	normalizeAddressList(value) {
+		const result = parseEmailAddressList(value, verifyUtils.isEmail);
+		if (result.invalid) throw new BizError(t('notEmail'), 400);
+		return result.addresses;
+	},
 
 	async list(c, params, userId) {
 
@@ -469,10 +477,13 @@ const emailService = {
 			text, //é‚®ä»¶çº¯æ–‡æœ¬
 			content, //é‚®ä»¶å†…å®¹
 			subject, //é‚®ä»¶æ ‡é¢˜
+			ccEmail = [],
+			bccEmail = [],
 			attachments = [], //é™„ä»¶
 			signatureIncluded = false
 		} = params;
 
+		receiveEmail = this.normalizeAddressList(receiveEmail);
 		ccEmail = this.normalizeAddressList(ccEmail);
 		bccEmail = this.normalizeAddressList(bccEmail);
 		const takenAddress = new Set((receiveEmail || []).map(item => String(item).toLowerCase()));

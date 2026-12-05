@@ -7,6 +7,7 @@
 		"setup:local": "node scripts/setup-local.mjs",
 		"init:local": "node scripts/init-local.mjs",
 		"reset:local": "node scripts/reset-local.mjs",
+		"test:unit": "vitest run --config vitest.unit.config.js",
 		"test": "wrangler deploy --config wrangler-test.toml",
 		"deploy": "wrangler deploy",
 		"start": "pnpm run dev"

@@ -75,6 +75,7 @@ import router from "@/router/index.js";
 import { useRoute } from 'vue-router'
 import ContentView from '@/views/content/index.vue'
 import { Icon } from '@iconify/vue'
+import { inboxWs, isAutoRefreshEnabled } from '@/websocket/client.js'
 
 defineOptions({
   name: 'email'
@@ -103,6 +104,8 @@ const activeFilterCount = computed(() =>
 )
 const folderCounts = ref({})
 const unreadCount = computed(() => Number(folderCounts.value.unread) || 0)
+const existIds = new Set()
+let pullTimer = null
 
 function loadFolderCounts() {
   mailboxCounts()
@@ -114,7 +117,11 @@ onMounted(() => {
   window.addEventListener('resize', updateDesktopLayout)
   window.addEventListener('mailbox:updated', loadFolderCounts)
   loadFolderCounts()
-  latest()
+  inboxWs.start({
+    isEnabled: () => isAutoRefreshEnabled(settingStore.settings.autoRefresh),
+    onMessage: onWsMessage,
+    onReconnect: schedulePullLatest,
+  })
   mailboxFolderList().then(folders => {
     mailboxActions.value.push(...folders.map(folder => ({
       label: `Move to ${folder.name}`,
@@ -126,6 +133,11 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', updateDesktopLayout)
   window.removeEventListener('mailbox:updated', loadFolderCounts)
+  if (pullTimer) {
+    window.clearTimeout(pullTimer)
+    pullTimer = null
+  }
+  inboxWs.stop()
 })
 
 function updateDesktopLayout() {
