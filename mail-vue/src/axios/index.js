@@ -2,6 +2,7 @@ import axios from "axios";
 import router from "@/router";
 import i18n from "@/i18n/index.js";
 import {useSettingStore} from "@/store/setting.js";
+import userErrorMessage, {isTechnicalError} from "@/utils/user-error.js";
 
 let http = axios.create({
     baseURL: import.meta.env.VITE_BASE_URL,
@@ -17,9 +18,27 @@ let http = axios.create({
 const recentFailures = new Map();
 function showFailureOnce(key, options) {
     const now = Date.now();
-    if (now - (recentFailures.get(key) || 0) < 8000) return;
+    if (now - (recentFailures.get(key) || 0) < 60000) return;
     recentFailures.set(key, now);
     ElMessage({ plain: true, grouping: true, repeatNum: -4, ...options });
+}
+
+function safeApiError(data, config, fallback = 'We could not complete that action. Please try again.') {
+    const originalMessage = data?.message;
+    const message = userErrorMessage(data, fallback);
+    if (isTechnicalError(data)) {
+        console.error('Technical API failure', {
+            url: config?.url,
+            code: data?.code,
+            reference: data?.data?.reference,
+            message: originalMessage,
+        });
+    }
+    if (data && typeof data === 'object') {
+        data.message = message;
+        return data;
+    }
+    return {code: 500, message};
 }
 
 http.interceptors.request.use(config => {
@@ -37,16 +56,16 @@ http.interceptors.response.use((res) => {
 
             if (noMsg) {
 
-                data.code === 200 ? resolve(data.data) : reject(data)
+                data.code === 200
+                    ? resolve(data.data)
+                    : reject(safeApiError(data, res.config))
 
             } else if (data.code === 401) {
                 console.log('[startup] 401 from', res.config && res.config.url, data.message)
-                ElMessage({
-                    message: data.message,
+                const safeError = safeApiError(data, res.config, 'Your session has expired. Please sign in again.');
+                showFailureOnce('auth:expired', {
+                    message: safeError.message,
                     type: 'error',
-                    plain: true,
-                    grouping: true,
-                    repeatNum: -4,
                 })
                 localStorage.removeItem('token')
                 // The router may not be installed yet when a startup call comes
@@ -57,16 +76,14 @@ http.interceptors.response.use((res) => {
                 } catch (e) {
                     console.error('could not redirect to login', e)
                 }
-                reject(data)
+                reject(safeError)
             } else if (data.code === 403) {
-                ElMessage({
-                    message: data.message,
+                const safeError = safeApiError(data, res.config, 'You do not have access to do that.');
+                showFailureOnce(`access:${res.config?.url || ''}`, {
+                    message: safeError.message,
                     type: 'warning',
-                    plain: true,
-                    grouping: true,
-                    repeatNum: -4,
                 })
-                reject(data)
+                reject(safeError)
 
             } else if (data.code === 428) {
                 // 428 means the session is valid but unfinished: either the
@@ -77,56 +94,52 @@ http.interceptors.response.use((res) => {
                 reject(data)
 
             } else if (data.code === 502) {
-                ElMessage({
-                    dangerouslyUseHTMLString: true,
-                    message: data.message,
+                const safeError = safeApiError(data, res.config, 'This section is temporarily unavailable. Please try again.');
+                showFailureOnce('service:unavailable', {
+                    message: safeError.message,
                     type: 'error',
-                    plain: true,
-                    grouping: true,
-                    repeatNum: -4,
                 })
-                reject(data)
+                reject(safeError)
             } else if (data.code !== 200) {
-                ElMessage({
-                    message: data.message,
+                const technical = isTechnicalError(data);
+                const safeError = safeApiError(data, res.config);
+                showFailureOnce(technical ? 'api:technical' : `api:${safeError.message}`, {
+                    message: safeError.message,
                     type: 'error',
-                    plain: true,
-                    grouping: true,
-                    repeatNum: -4,
                 })
-                reject(data)
+                reject(safeError)
             }
             resolve(data.data)
         })
     },
     (error) => {
 
-        if (error.status === 403) {
+        if (error.response?.status === 403) {
             location.reload();
-            return;
+            return Promise.reject(error);
         }
 
-        const noMsg = error.config.noMsg;
+        const noMsg = error.config?.noMsg;
 
         if (noMsg) {
             return Promise.reject(error)
-        } else if (error.message.includes('Network Error')) {
-            showFailureOnce(`network:${error.config?.url || ''}`, {
+        } else if (String(error.message || '').includes('Network Error')) {
+            showFailureOnce('network', {
                 message: i18n.global.t('networkErrorMsg'),
                 type: 'error',
             })
         } else if (error.code === 'ECONNABORTED') {
-            showFailureOnce(`timeout:${error.config?.url || ''}`, {
+            showFailureOnce('timeout', {
                 message: 'This section is taking longer than expected. You can keep working and retry it when ready.',
                 type: 'error',
             })
         } else if (error.response) {
-            showFailureOnce(`server:${error.config?.url || error.response?.status || ''}`, {
+            showFailureOnce('server', {
                 message: i18n.global.t('serverBusyErrorMsg'),
                 type: 'error',
             })
         } else {
-            showFailureOnce(`request:${error.config?.url || ''}`, {
+            showFailureOnce('request', {
                 message: i18n.global.t('reqFailErrorMsg'),
                 type: 'error',
             })

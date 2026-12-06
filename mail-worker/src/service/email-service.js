@@ -30,6 +30,7 @@ import sharedMailboxService from './shared-mailbox-service';
 import { isPersonalMailbox, isSharedMailbox } from './mailbox-identity';
 import verifyUtils from '../utils/verify-utils';
 import { parseEmailAddressList } from '../utils/email-address-list';
+import proxyService from './proxy-service';
 
 // A signature belongs to the member's personal mailbox. Shared addresses send as
 // the company, so a member's personal sign-off must never appear there.

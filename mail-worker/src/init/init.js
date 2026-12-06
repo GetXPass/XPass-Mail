@@ -27,12 +27,27 @@ const dbInit = {
 
 		const steps = [
 			['base', () => this.intDB(c)],
+			// A fresh database still starts from the original minimal schema in
+			// intDB(). These legacy upgrades add the columns that every later mail
+			// migration expects (email.type, recipients, roles, settings, etc.).
+			// They were accidentally omitted when the migration ledger was added,
+			// which made a clean install fail partway through v3_5.
+			['v1_1', () => this.v1_1DB(c)],
+			['v1_2', () => this.v1_2DB(c)],
+			['v1_3', () => this.v1_3DB(c)],
+			['v1_3_1', () => this.v1_3_1DB(c)],
+			['v1_4', () => this.v1_4DB(c)],
+			['v1_5', () => this.v1_5DB(c)],
+			['v1_6', () => this.v1_6DB(c)],
+			['v1_7', () => this.v1_7DB(c)],
+			['v2_0', () => this.v2DB(c)],
 			['v2_3', () => this.v2_3DB(c)],
 			['v2_4', () => this.v2_4DB(c)],
 			['v2_5', () => this.v2_5DB(c)],
 			['v2_6', () => this.v2_6DB(c)],
 			['v2_7', () => this.v2_7DB(c)],
 			['v2_8', () => this.v2_8DB(c)],
+			['v2_9', () => this.v2_9DB(c)],
 			['v3_0', () => this.v3_0DB(c)],
 			['v3_1', () => this.v3_1DB(c)],
 			['v3_2', () => this.v3_2DB(c)],
