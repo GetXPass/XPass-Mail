@@ -407,7 +407,7 @@ export async function mailboxSummary(c, userId) {
 			FROM mailbox_conversation mc
 			JOIN email e ON e.email_id = mc.email_id
 			WHERE mc.mailbox_id = ? AND e.is_del = 0
-		`).bind(mailbox.account_id).first();
+		`).bind(userId, mailbox.account_id).first();
 		summary.push({
 			mailbox_id: mailbox.account_id,
 			email: mailbox.email,
