@@ -26,6 +26,9 @@ export default defineConfig(({mode}) => {
                 // for days. Activate a deployed fix as soon as it is available
                 // instead of leaving a member on stale login/auth code.
                 registerType: 'autoUpdate',
+                strategies: 'injectManifest',
+                srcDir: 'src',
+                filename: 'sw.js',
                 manifest: {
                     name: env.VITE_PWA_NAME,
                     short_name: env.VITE_PWA_NAME,
@@ -44,20 +47,7 @@ export default defineConfig(({mode}) => {
                         },
                     ],
                 },
-                workbox: {
-                    disableDevLogs: true,
-                    clientsClaim: true,
-                    skipWaiting: true,
-                    globPatterns: [],
-                    runtimeCaching: [],
-                    navigateFallback: null,
-                    // XPass HQ is an online workspace. A stale service worker
-                    // is worse than no offline shell: it can keep phones on
-                    // old sign-in code and make a valid session look expired.
-                    // This deployment retires any existing PWA cache and lets
-                    // the browser load the current hosted application.
-                    cleanupOutdatedCaches: true,
-                }
+                injectManifest: {injectionPoint: undefined},
             }),
             AutoImport({
                 resolvers: [ElementPlusResolver()],

@@ -7,6 +7,12 @@ import role from '../entity/role';
 import { permConst } from '../const/entity-const';
 import { t } from '../i18n/i18n'
 
+const CONTROL_EMAILS = new Set([
+	'rodney@getxpass.net',
+	'admin@getxpass.net',
+	'lemaron@getxpass.net',
+]);
+
 const permService = {
 	async tree(c) {
 		// The access drawer requests this catalogue alongside the member preview.
@@ -86,22 +92,14 @@ const permService = {
 
 		const keys = new Set(await permService.resolvePermKeys(c, userId));
 
-		// The configured administrator receives every permission explicitly
-		// instead of a blanket '*' wildcard, so user_perm_override deny rules
-		// and record-level confidentiality checks still apply.
-		if (userRow.email === c.env.admin) {
+		// Company control accounts are true super administrators. Resolve every
+		// real permission key so newly added modules work immediately and stale
+		// historical deny rows cannot lock an owner out of the company.
+		const controlEmail = String(userRow.email || '').trim().toLowerCase();
+		if (userRow.email === c.env.admin || CONTROL_EMAILS.has(controlEmail)) {
 			const all = await c.env.db.prepare(`SELECT perm_key FROM perm WHERE type = ${permConst.type.BUTTON}`).all();
 			for (const p of all.results || []) {
 				if (p.perm_key) keys.add(p.perm_key);
-			}
-			// Re-apply denies so the administrator grant cannot override them.
-			try {
-				const denied = await c.env.db.prepare(`SELECT perm_key FROM user_perm_override WHERE user_id = ? AND effect = 'deny'`).bind(userId).all();
-				for (const o of denied.results || []) {
-					if (o.perm_key) keys.delete(o.perm_key);
-				}
-			} catch (e) {
-				// Override table not yet created; full grant still applies.
 			}
 		}
 

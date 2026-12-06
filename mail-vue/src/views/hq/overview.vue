@@ -1358,8 +1358,49 @@ onMounted(async () => {
 }
 
 @media (max-width: 560px) {
-  .hq-overview { padding: 18px 14px 32px; }
-  .po-head-side { width: 100%; }
-  .po-head-side :deep(.el-button) { flex: 1; }
+  .hq-overview {
+    padding: 16px 12px calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .po-header {
+    gap: 14px;
+    padding-bottom: 16px;
+    margin-bottom: 14px;
+  }
+
+  .po-title { font-size: clamp(24px, 8vw, 30px); }
+
+  .po-head-side {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 1fr;
+  }
+
+  .po-head-side :deep(.el-button) {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .widget-grid { gap: 12px; }
+  .widget { padding: 14px 12px; border-radius: 12px; }
+
+  .w-row {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 4px;
+  }
+
+  .w-row .w-copy { min-width: 0; }
+  .w-row .w-action {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
+  .widget-tools { gap: 4px; }
+  .widget-tools .icon-btn { width: 44px; height: 44px; }
 }
 </style>

@@ -88,6 +88,17 @@ export const workspaceModules = [
         requiredPermission: 'documents:query',
     },
     {
+        id: 'social-content',
+        name: 'Social Plan',
+        description: 'Planned posts, media, owners, and due dates',
+        icon: 'fluent:calendar-edit-20-regular',
+        group: 'workspace',
+        available: true,
+        routeName: 'social-content',
+        routeNames: ['social-content'],
+        requiredPermission: 'social-content:query',
+    },
+    {
         id: 'projects',
         name: 'Projects',
         description: 'Plans, work, and delivery',

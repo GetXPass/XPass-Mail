@@ -4,6 +4,7 @@ import BizError from '../error/biz-error';
 // WHICH records. Scope is resolved from the employee's own override first, then
 // their role, and defaults to 'own' so a missing policy never widens access.
 export const SCOPES = ['own', 'assigned', 'team', 'company'];
+const CONTROL_EMAILS = new Set(['rodney@getxpass.net', 'admin@getxpass.net', 'lemaron@getxpass.net']);
 
 export function normalizeScope(value, fallback = 'own') {
 	const scope = String(value ?? '').trim().toLowerCase();
@@ -15,10 +16,12 @@ export function normalizeScope(value, fallback = 'own') {
 // happens on endpoints that return records.
 export async function resolveScope(c, userId) {
 	const row = await c.env.db.prepare(
-		`SELECT u.data_scope AS user_scope, r.data_scope AS role_scope
+		`SELECT u.email, u.data_scope AS user_scope, r.data_scope AS role_scope
 		 FROM user u LEFT JOIN role r ON r.role_id = u.type
 		 WHERE u.user_id = ?`
 	).bind(userId).first();
+	const email = String(row?.email || '').trim().toLowerCase();
+	if (email === String(c.env.admin || '').trim().toLowerCase() || CONTROL_EMAILS.has(email)) return 'company';
 
 	return normalizeScope(row?.user_scope ?? row?.role_scope ?? 'own');
 }

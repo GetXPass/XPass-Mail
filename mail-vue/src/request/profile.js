@@ -26,6 +26,10 @@ export function setMemberAccess(userId, permKeys, effect) {
     return http.put('/user/access', { userId, permKeys, effect });
 }
 
+export function setMemberAccessPlan(userId, changes) {
+    return http.put('/user/access', { userId, changes });
+}
+
 export function heartbeat() {
     return http.post('/user/presence');
 }

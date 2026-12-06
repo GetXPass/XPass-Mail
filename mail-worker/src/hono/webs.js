@@ -53,4 +53,6 @@ import '../api/security-api'
 import '../api/announcements-api'
 import '../api/connections-api'
 import '../api/team-api'
+import '../api/social-content-api'
+import '../api/push-api'
 export default app;

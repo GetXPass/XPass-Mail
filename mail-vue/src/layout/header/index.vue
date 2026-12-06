@@ -90,6 +90,8 @@
           type="button"
           :aria-label="`${$t('notifications')} (${notificationStore.unreadCount} unread)`"
           aria-haspopup="menu"
+          :title="mailAlertTitle"
+          @click="requestMailAlerts"
         >
           <Icon icon="fluent:alert-20-regular" width="20" height="20" />
           <span v-if="notificationStore.unreadCount > 0" class="notification-badge">{{ notificationStore.unreadCount > 9 ? '9+' : notificationStore.unreadCount }}</span>
@@ -217,6 +219,7 @@ import {workspaceModules} from '@/modules/registry.js'
 import {useNotificationStore} from "@/store/notification.js"
 import {useAiStore} from "@/store/ai.js"
 import { usePresence } from "@/composables/use-presence.js"
+import { deviceMailAlertState, enableDeviceMailAlerts } from '@/services/mail-alerts.js'
 
 const {t} = useI18n();
 const route = useRoute();
@@ -229,6 +232,10 @@ const notificationStore = useNotificationStore();
 const aiStore = useAiStore();
 const { online } = usePresence();
 const presence = computed(() => online.value ? 'online' : 'offline');
+const mailAlertPermission = ref(deviceMailAlertState())
+const mailAlertTitle = computed(() => mailAlertPermission.value === 'granted'
+  ? 'Mail alerts are enabled on this device'
+  : 'Enable mail alerts on this device')
 const userRole = computed(() => userStore.user.role || { name: '', sendType: 'count', sendCount: 0, accountCount: 0 })
 const userRoleName = computed(() => userRole.value.name || (userStore.user.type === 0 ? 'Administrator' : 'Team member'))
 const accessSummary = computed(() => `${userRoleName.value} access`)
@@ -439,6 +446,17 @@ function goSetting(tab) {
 function onNotificationToggle(visible) {
   if (!visible) return
   notificationStore.fetchList({page: 1, pageSize: 20}).catch(() => {})
+}
+
+async function requestMailAlerts() {
+  if (mailAlertPermission.value === 'granted' || mailAlertPermission.value === 'unsupported') return
+  const result = await enableDeviceMailAlerts()
+  mailAlertPermission.value = result.permission
+  if (result.permission === 'granted') {
+    ElMessage({message: result.background ? 'Mail alerts enabled, including when XPass HQ is closed.' : 'Mail alerts enabled while XPass HQ is open.', type: 'success', plain: true})
+  } else if (result.permission === 'denied') {
+    ElMessage({message: 'Mail alerts are blocked in this browser. Allow notifications in site settings.', type: 'warning', plain: true})
+  }
 }
 
 async function markAllNotifications() {
@@ -732,13 +750,30 @@ onBeforeUnmount(() => {
   }
 
   .toolbar .create-btn {
-    width: 32px;
+    width: 44px;
+    height: 44px;
     padding: 0;
     justify-content: center;
   }
 
   .toolbar .create-btn span {
     display: none;
+  }
+
+  .toolbar .header-icon-btn,
+  .toolbar .notification-bell,
+  .toolbar .avatar {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .toolbar .header-icon-btn {
+    display: none;
+  }
+
+  .toolbar .avatar {
+    margin-left: 0;
+    padding-left: 6px;
   }
 }
 
@@ -762,8 +797,8 @@ onBeforeUnmount(() => {
     flex-shrink: 0;
 
     .writer {
-      width: 38px;
-      height: 38px;
+      width: 44px;
+      height: 44px;
       border-radius: 7px;
       border: 1px solid var(--el-color-primary);
       color: #fff;

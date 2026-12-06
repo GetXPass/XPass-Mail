@@ -189,6 +189,13 @@ app.put('/user/access', async (c) => {
 	if (!targetId) {
 		throw new BizError('userId is required', 400);
 	}
+	if (body.changes && typeof body.changes === 'object') {
+		return c.json(result.ok(await accessService.setMemberAccessPlan(c, {
+			userId: targetId,
+			changes: body.changes,
+			actorId
+		})));
+	}
 	const effect = String(body.effect || '').trim();
 	const permKeys = Array.isArray(body.permKeys) ? body.permKeys : [];
 	return c.json(result.ok(await accessService.setMemberOverrides(c, {

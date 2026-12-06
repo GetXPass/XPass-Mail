@@ -412,6 +412,76 @@ const accessService = {
 		return accessService.forMember(c, userId);
 	},
 
+	// Save the complete set of changed controls in one request and one D1 batch.
+	// This prevents a timeout between Allow/Block/Role-default requests from
+	// leaving a member with only part of the administrator's intended access.
+	async setMemberAccessPlan(c, { userId, changes, actorId }) {
+		const normalize = (value) => Array.isArray(value)
+			? [...new Set(value.filter((key) => typeof key === 'string' && key.trim()).map((key) => key.trim()))]
+			: [];
+		const allow = normalize(changes.allow);
+		const deny = normalize(changes.deny);
+		const inherit = normalize(changes.inherit);
+		const allKeys = [...new Set([...allow, ...deny, ...inherit])];
+		if (!allKeys.length) throw new BizError('At least one permission is required', 400);
+
+		const assignments = new Map();
+		for (const key of allow) assignments.set(key, 'allow');
+		for (const key of deny) {
+			if (assignments.has(key)) throw new BizError(`Permission appears in more than one access choice: ${key}`, 400);
+			assignments.set(key, 'deny');
+		}
+		for (const key of inherit) {
+			if (assignments.has(key)) throw new BizError(`Permission appears in more than one access choice: ${key}`, 400);
+			assignments.set(key, 'inherit');
+		}
+
+		const member = await c.env.db.prepare(
+			`SELECT user_id FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`
+		).bind(userId).first();
+		if (!member) throw new BizError('Member not found', 404);
+
+		const knownSet = new Set();
+		for (const batch of batches(allKeys)) {
+			const placeholders = batch.map(() => '?').join(', ');
+			const known = await c.env.db.prepare(
+				`SELECT perm_key FROM perm WHERE perm_key IS NOT NULL AND perm_key <> '' AND perm_key IN (${placeholders})`
+			).bind(...batch).all();
+			for (const row of known.results || []) knownSet.add(row.perm_key);
+		}
+		const unknown = allKeys.filter((key) => !knownSet.has(key));
+		if (unknown.length) throw new BizError(`Unknown permission: ${unknown.join(', ')}`, 400);
+
+		const statements = [];
+		for (const batch of batches(inherit)) {
+			const placeholders = batch.map(() => '?').join(', ');
+			statements.push(c.env.db.prepare(
+				`DELETE FROM user_perm_override WHERE user_id = ? AND perm_key IN (${placeholders})`
+			).bind(userId, ...batch));
+		}
+		for (const [effect, keys] of [['allow', allow], ['deny', deny]]) {
+			for (const batch of batches(keys, D1_OVERRIDE_BATCH)) {
+				const values = batch.map(() => '(?, ?, ?)').join(', ');
+				const bindings = batch.flatMap((key) => [userId, key, effect]);
+				statements.push(c.env.db.prepare(
+					`INSERT OR REPLACE INTO user_perm_override (user_id, perm_key, effect) VALUES ${values}`
+				).bind(...bindings));
+			}
+		}
+		if (statements.length) await c.env.db.batch(statements);
+
+		await roleService.recordAudit(c, {
+			roleId: null,
+			roleName: null,
+			actorId,
+			action: 'member_access_plan',
+			summary: `Updated ${allKeys.length} member permission setting(s)`,
+			detail: `Allow: ${allow.join(', ') || 'none'}; Block: ${deny.join(', ') || 'none'}; Role default: ${inherit.join(', ') || 'none'}`
+		});
+
+		return accessService.forMember(c, userId);
+	},
+
 	// Effective access for a role definition, used before a role is saved and in
 	// the role builder's preview tab. Explicit per-member overrides are excluded
 	// because they belong to a member, not a role.

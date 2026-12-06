@@ -31,6 +31,9 @@ import { isPersonalMailbox, isSharedMailbox } from './mailbox-identity';
 import verifyUtils from '../utils/verify-utils';
 import { parseEmailAddressList } from '../utils/email-address-list';
 import proxyService from './proxy-service';
+import { allRecipientsAreInternal, recipientEnvelope } from '../utils/recipient-policy';
+import { notifyMailWsFromContext } from '../websocket/notify';
+import { queueMailPush } from './push-notification-service';
 
 // A signature belongs to the member's personal mailbox. Shared addresses send as
 // the company, so a member's personal sign-off must never appear there.
@@ -567,12 +570,12 @@ const emailService = {
 		if (!recipientList.length) {
 			throw new BizError(t('noRecipient'), 400);
 		}
+		const allRecipients = recipientEnvelope(recipientList, ccEmail, bccEmail);
 
 		//åˆ¤æ–­æŽ¥æ”¶æ–¹æ˜¯ä¸æ˜¯å…¨éƒ¨ä¸ºç«™å†…é‚®ç®±
-		const allInternal = recipientList.every(email => {
-			const domain = '@' + emailUtils.getDomain(email);
-			return domainList.includes(domain);
-		});
+		const allInternal = allRecipientsAreInternal(
+			recipientList, ccEmail, bccEmail, domainList, emailUtils.getDomain
+		);
 
 		if (c.env.admin !== userRow.email) {
 
@@ -596,7 +599,7 @@ const emailService = {
 				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLimit'), 403);
 			}
 
-			if (userRow.sendCount + recipientList.length > roleRow.sendCount) {
+			if (userRow.sendCount + allRecipients.length > roleRow.sendCount) {
 				if (roleRow.sendType === 'day') throw new BizError(t('daySendLack'), 403);
 				if (roleRow.sendType === 'count') throw new BizError(t('totalSendLack'), 403);
 			}
@@ -644,6 +647,8 @@ const emailService = {
 			name,
 			accountEmail: accountRow.email,
 			receiveEmail: recipientList,
+			ccEmail,
+			bccEmail,
 			subject,
 			text,
 			html,
@@ -1187,6 +1192,9 @@ const emailService = {
 			emailRowList.push(emailRow);
 			// 站内信同样：有 userId 推收件箱，无人收件只推全部邮件。
 			notifyMailWsFromContext(c, emailRow);
+			let executionCtx;
+			try { executionCtx = c.executionCtx; } catch { executionCtx = undefined; }
+			queueMailPush(c.env, executionCtx, emailRow);
 
 			//è®¾ç½®é™„ä»¶ä¿å­˜
 			for (const attRow of attList) {

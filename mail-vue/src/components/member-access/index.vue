@@ -8,8 +8,8 @@
   >
     <div v-loading="loading" class="ma-body">
       <p class="ma-note">
-        This person starts with the access plan shown on their profile. Use the controls below only for a direct exception:
-        <strong>Use baseline</strong> keeps the plan, <strong>Allow</strong> gives this exact capability, and <strong>Block</strong> removes it for this person.
+        This person starts with their role's access. Change a capability here only when this person needs an exception:
+        <strong>Role default</strong> follows the role, <strong>Allow</strong> grants it, and <strong>Block</strong> removes it even if the role normally allows it.
       </p>
 
       <div class="ma-filter">
@@ -31,7 +31,7 @@
           <el-button size="small" @click="applyGlobal('view')">View access</el-button>
           <el-button size="small" @click="applyGlobal('full')">Can manage</el-button>
           <el-button size="small" @click="applyGlobal('deny')">No access</el-button>
-          <el-button size="small" text @click="applyGlobal('inherit')">Use baseline</el-button>
+          <el-button size="small" text @click="applyGlobal('inherit')">Use role defaults</el-button>
         </div>
       </div>
 
@@ -45,23 +45,17 @@
 
           <div class="ma-module-control">
             <span>Whole module</span>
-            <el-select :model-value="modulePreset(group)" size="small" style="width: 170px" @change="value => setModulePreset(group, value)">
-              <el-option label="Use baseline access" value="inherit" />
-              <el-option label="View access" value="view" />
-              <el-option label="Can manage" value="full" />
-              <el-option label="No access" value="deny" />
-              <el-option label="Custom" value="custom" disabled />
-            </el-select>
+            <div class="ma-preset-boxes" role="group" :aria-label="`${group.label} access level`">
+              <button v-for="preset in modulePresets" :key="preset.value" type="button" :class="{active: modulePreset(group) === preset.value}" :disabled="preset.value === 'custom'" @click="setModulePreset(group, preset.value)">{{ preset.label }}</button>
+            </div>
           </div>
 
           <div v-show="isOpen(group.id)" class="ma-leaves">
             <div v-for="leaf in group.leaves" :key="leaf.perm_id" class="ma-leaf">
-              <span class="ma-leaf-label">{{ leaf.label }}</span>
-              <el-select v-model="draft[leaf.perm_key]" size="small" style="width: 128px">
-                <el-option label="Use baseline" value="inherit" />
-                <el-option label="Allow" value="allow" />
-                <el-option label="Block" value="deny" />
-              </el-select>
+              <span class="ma-leaf-copy"><strong>{{ leaf.label }}</strong><small>{{ capabilityExplanation(leaf.perm_key) }}</small></span>
+              <div class="ma-choice-boxes" role="group" :aria-label="`${leaf.label} permission`">
+                <button v-for="choice in choices" :key="choice.value" type="button" :class="[choice.value, {active: draft[leaf.perm_key] === choice.value}]" :aria-pressed="draft[leaf.perm_key] === choice.value" @click="draft[leaf.perm_key] = choice.value">{{ choice.label }}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -84,7 +78,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
 import { rolePermTree } from '@/request/role.js'
-import { accessPreview, setMemberAccess } from '@/request/profile.js'
+import { accessPreview, setMemberAccessPlan } from '@/request/profile.js'
 import { groupPermissions } from '@/perm/permission-labels.js'
 
 const props = defineProps({
@@ -108,6 +102,18 @@ const draft = reactive({})
 const initial = reactive({})
 const filter = ref('')
 const open = reactive({})
+const choices = [
+  {label: 'Role default', value: 'inherit'},
+  {label: 'Allow', value: 'allow'},
+  {label: 'Block', value: 'deny'},
+]
+const modulePresets = [
+  {label: 'Role default', value: 'inherit'},
+  {label: 'View', value: 'view'},
+  {label: 'Manage', value: 'full'},
+  {label: 'None', value: 'deny'},
+  {label: 'Custom', value: 'custom'},
+]
 
 watch(
   () => props.modelValue,
@@ -179,6 +185,17 @@ function isViewAction(permKey) {
   return action === 'query' || action === 'view' || action === 'read'
 }
 
+function capabilityExplanation(permKey) {
+  const action = actionPartOf(permKey)
+  const explanations = {
+    query: 'Open and view this information.', view: 'Open and view this information.', read: 'Open and view this information.',
+    add: 'Create new records.', edit: 'Change existing records.', delete: 'Archive or delete records.',
+    assign: 'Give records or work to another member.', manage: 'Configure this area and its members.',
+    approve: 'Approve controlled actions.', send: 'Send messages from this area.', configure: 'Change company-wide settings for this area.',
+  }
+  return explanations[action] || 'Use this capability in the module.'
+}
+
 const summary = computed(() => {
   let allow = 0
   let deny = 0
@@ -238,7 +255,7 @@ function groupSummary(group) {
   const values = group.leaves.map((leaf) => draft[leaf.perm_key])
   const allows = values.filter((v) => v === 'allow').length
   const denies = values.filter((v) => v === 'deny').length
-  if (!allows && !denies) return 'Inherited'
+  if (!allows && !denies) return 'Role default'
   return `${allows} allow · ${denies} deny`
 }
 
@@ -259,9 +276,9 @@ async function save() {
         else inherit.push(leaf.perm_key)
       }
     }
-    if (allow.length) await setMemberAccess(props.userId, allow, 'allow')
-    if (deny.length) await setMemberAccess(props.userId, deny, 'deny')
-    if (inherit.length) await setMemberAccess(props.userId, inherit, 'inherit')
+    if (allow.length || deny.length || inherit.length) {
+      await setMemberAccessPlan(props.userId, { allow, deny, inherit })
+    }
     ElMessage({ message: 'Permissions updated.', type: 'success', plain: true })
     visible.value = false
   } catch (error) {
@@ -397,6 +414,42 @@ async function save() {
   color: var(--hq-muted);
 }
 
+.ma-preset-boxes,
+.ma-choice-boxes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--hq-border);
+  border-radius: 9px;
+  background: var(--hq-surface);
+}
+
+.ma-preset-boxes button,
+.ma-choice-boxes button {
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hq-muted);
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ma-preset-boxes button.active,
+.ma-choice-boxes button.active {
+  border-color: var(--hq-border-strong);
+  background: var(--hq-selected);
+  color: var(--hq-text);
+}
+
+.ma-choice-boxes button.allow.active { color: #22c55e; }
+.ma-choice-boxes button.deny.active { color: var(--hq-danger); }
+.ma-preset-boxes button:disabled { cursor: default; }
+
 .ma-leaves {
   display: flex;
   flex-direction: column;
@@ -412,12 +465,21 @@ async function save() {
   padding: 4px 0;
 }
 
-.ma-leaf-label {
+.ma-leaf-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.ma-leaf-copy strong {
   font-size: 12.5px;
   color: var(--hq-text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.ma-leaf-copy small {
+  color: var(--hq-muted);
+  font-size: 10.5px;
+  line-height: 1.35;
 }
 
 .ma-empty {
@@ -425,5 +487,28 @@ async function save() {
   text-align: center;
   color: var(--hq-muted);
   font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  :deep(.el-drawer) {
+    width: min(100vw, 520px) !important;
+  }
+
+  .ma-module-control,
+  .ma-leaf {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ma-preset-boxes,
+  .ma-choice-boxes {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ma-preset-boxes button,
+  .ma-choice-boxes button {
+    min-height: 44px;
+  }
 }
 </style>

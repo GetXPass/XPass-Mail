@@ -265,3 +265,6 @@ export function createWsClient(scope) {
 
 export const inboxWs = createWsClient('inbox');
 export const allEmailWs = createWsClient('all-email');
+// Kept separate from the Inbox list connection. The app shell owns this
+// connection, so mail alerts continue on Overview, CRM, Finance and settings.
+export const mailAlertWs = createWsClient('inbox');

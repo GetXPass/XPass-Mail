@@ -103,7 +103,10 @@ const dbInit = {
 			['v3_52', () => this.v3_52DB(c)],
 			['v3_53', () => this.v3_53DB(c)],
 			['v3_54', () => this.v3_54DB(c)],
-			['v3_55', () => this.v3_55DB(c)]
+			['v3_55', () => this.v3_55DB(c)],
+			['v3_56', () => this.v3_56DB(c)],
+			['v3_57', () => this.v3_57DB(c)],
+			['v3_58', () => this.v3_58DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3588,6 +3591,100 @@ async v3_19DB(c) {
 		} catch (error) {
 			if (!String(error?.message || '').toLowerCase().includes('duplicate column')) throw error;
 		}
+	},
+
+	async v3_56DB(c) {
+		// CRM originally wrote ownership to assigned_to while every read and
+		// assignment path used assignee_id. Preserve the historical owner where
+		// one was recorded, then use assignee_id as the single canonical field.
+		await c.env.db.prepare(`
+			UPDATE crm_leads
+			SET assignee_id = assigned_to
+			WHERE assigned_to IS NOT NULL
+			  AND (assignee_id IS NULL OR assignee_id = user_id)
+		`).run();
+
+		// Ridley owns CRM operations. Give that account company-wide CRM access
+		// through auditable member overrides instead of widening every role.
+		const ridley = await c.env.db.prepare(
+			`SELECT user_id FROM user WHERE lower(email) = 'ridley@getxpass.net' AND COALESCE(is_del, 0) = 0 LIMIT 1`
+		).first();
+		if (ridley) {
+			await c.env.db.prepare(`UPDATE user SET data_scope = 'company' WHERE user_id = ?`).bind(ridley.user_id).run();
+			await c.env.db.prepare(`
+				INSERT OR IGNORE INTO user_perm_override (user_id, perm_key, effect)
+				SELECT ?, perm_key, 'allow'
+				FROM perm
+				WHERE type = 2 AND (
+					perm_key LIKE 'crm:%' OR perm_key LIKE 'contacts:%'
+					OR perm_key LIKE 'leads:%' OR perm_key LIKE 'organizations:%'
+					OR perm_key LIKE 'opportunities:%' OR perm_key LIKE 'deals:%'
+					OR perm_key LIKE 'activities:%' OR perm_key LIKE 'tasks:%'
+					OR perm_key LIKE 'pipelines:%' OR perm_key LIKE 'events:%'
+				)
+			`).bind(ridley.user_id).run();
+		}
+	},
+
+	async v3_57DB(c) {
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS social_content_plan (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				title TEXT NOT NULL,
+				content TEXT NOT NULL DEFAULT '',
+				platforms TEXT NOT NULL DEFAULT '[]',
+				scheduled_at DATETIME,
+				asset_url TEXT NOT NULL DEFAULT '',
+				status TEXT NOT NULL DEFAULT 'idea',
+				owner_id INTEGER,
+				created_by INTEGER NOT NULL,
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				is_del INTEGER NOT NULL DEFAULT 0
+			)
+		`).run();
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_social_content_schedule ON social_content_plan(is_del, scheduled_at, status)`).run();
+
+		let group = await c.env.db.prepare(`SELECT perm_id FROM perm WHERE name = 'Social content' AND pid = 0 LIMIT 1`).first();
+		if (!group) {
+			const created = await c.env.db.prepare(`INSERT INTO perm (name, perm_key, pid, type, sort) VALUES ('Social content', NULL, 0, 1, 93)`).run();
+			group = {perm_id: created.meta.last_row_id};
+		}
+		for (const [name, key, sort] of [
+			['View social plan', 'social-content:query', 1],
+			['Create planned posts', 'social-content:add', 2],
+			['Edit planned posts', 'social-content:edit', 3],
+			['Archive planned posts', 'social-content:delete', 4],
+		]) {
+			await c.env.db.prepare(`INSERT OR IGNORE INTO perm (name, perm_key, pid, type, sort) VALUES (?, ?, ?, 2, ?)`).bind(name, key, group.perm_id, sort).run();
+		}
+
+		// The CRM owner receives the planner too; control accounts receive it
+		// dynamically through their full-access resolution.
+		const ridley = await c.env.db.prepare(`SELECT user_id FROM user WHERE lower(email) = 'ridley@getxpass.net' AND COALESCE(is_del, 0) = 0 LIMIT 1`).first();
+		if (ridley) {
+			await c.env.db.prepare(`
+				INSERT OR IGNORE INTO user_perm_override (user_id, perm_key, effect)
+				SELECT ?, perm_key, 'allow' FROM perm WHERE perm_key LIKE 'social-content:%'
+			`).bind(ridley.user_id).run();
+		}
+	},
+
+	async v3_58DB(c) {
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS push_subscription (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				endpoint TEXT NOT NULL UNIQUE,
+				expiration_time INTEGER,
+				p256dh TEXT NOT NULL,
+				auth TEXT NOT NULL,
+				user_agent TEXT NOT NULL DEFAULT '',
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)
+		`).run();
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_push_subscription_user ON push_subscription(user_id)`).run();
 	},
 
 	async v3_29DB(c) {

@@ -153,11 +153,15 @@ app.get('/crm/leads/:id', async (c) => {
 app.post('/crm/leads', async (c) => {
 	const userId = userContext.getUserId(c);
 	const body = await c.req.json();
-	const { name, email, phone, company, source, status, value_cents, currency, notes, assigned_to } = body;
+	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id } = body;
+	if (!String(name || '').trim()) throw new BizError('Lead name is required.', 400);
+	const assigneeId = assignee_id === null || assignee_id === '' || assignee_id === undefined
+		? userId
+		: Number(assignee_id);
 
 	const { meta } = await c.env.db.prepare(
-		`INSERT INTO crm_leads (user_id, name, email, phone, company, source, status, value_cents, currency, notes, assigned_to, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
-	).bind(userId, name ?? '', email ?? null, phone ?? null, company ?? null, source ?? 'manual', status ?? 'new', value_cents ?? 0, currency ?? 'KES', notes ?? '', assigned_to ?? null).run();
+		`INSERT INTO crm_leads (user_id, name, email, phone, company, source, status, value_cents, currency, notes, assignee_id, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+	).bind(userId, String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? 'manual', status ?? 'new', value_cents ?? 0, currency ?? 'KES', notes ?? '', assigneeId).run();
 
 	return c.json(result.ok({ id: meta.last_row_id }));
 });
@@ -166,7 +170,8 @@ app.put('/crm/leads/:id', async (c) => {
 	const userId = userContext.getUserId(c);
 	const id = c.req.param('id');
 	const body = await c.req.json();
-	const { name, email, phone, company, source, status, value_cents, currency, notes, assigned_to } = body;
+	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id } = body;
+	if (name !== undefined && !String(name || '').trim()) throw new BizError('Lead name is required.', 400);
 
 	const scope = await scopeService.resolveScope(c, userId);
 	const filter = leadScopeFilter(scope, userId);
@@ -181,8 +186,8 @@ app.put('/crm/leads/:id', async (c) => {
 	}
 
 	await c.env.db.prepare(
-		`UPDATE crm_leads SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), company = COALESCE(?, company), source = COALESCE(?, source), status = COALESCE(?, status), value_cents = COALESCE(?, value_cents), currency = COALESCE(?, currency), notes = COALESCE(?, notes), assigned_to = COALESCE(?, assigned_to), update_time = CURRENT_TIMESTAMP WHERE id = ?`
-	).bind(name ?? null, email ?? null, phone ?? null, company ?? null, source ?? null, status ?? null, value_cents ?? null, currency ?? null, notes ?? null, assigned_to ?? null, id).run();
+		`UPDATE crm_leads SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), company = COALESCE(?, company), source = COALESCE(?, source), status = COALESCE(?, status), value_cents = COALESCE(?, value_cents), currency = COALESCE(?, currency), notes = COALESCE(?, notes), assignee_id = COALESCE(?, assignee_id), update_time = CURRENT_TIMESTAMP WHERE id = ?`
+	).bind(name === undefined ? null : String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? null, status ?? null, value_cents ?? null, currency ?? null, notes ?? null, assignee_id ?? null, id).run();
 
 	await c.env.db.prepare(
 		`INSERT INTO crm_activities (user_id, entity_type, entity_id, activity_type, subject, description, create_time)

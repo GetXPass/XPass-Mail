@@ -13,7 +13,9 @@ export function notifyMailWs(env, ctx, emailRow) {
 		type: 'new_message',
 		emailId: emailRow?.emailId,
 		accountId: emailRow?.accountId,
-		userId: emailRow?.userId || 0
+		userId: emailRow?.userId || 0,
+		subject: String(emailRow?.subject || '').slice(0, 160),
+		sender: String(emailRow?.sendEmail || emailRow?.send_email || '').slice(0, 254)
 	};
 
 	const tasks = [];

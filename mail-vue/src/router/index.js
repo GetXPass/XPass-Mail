@@ -257,6 +257,12 @@ const routes = [
                 meta: {title: 'finance', name: 'finance', menu: true}
             },
             {
+                path: '/social-content',
+                name: 'social-content',
+                component: () => import('@/views/social-content/index.vue'),
+                meta: {title: 'Social Plan', name: 'social-content', menu: true}
+            },
+            {
                 path: '/whatsapp',
                 name: 'whatsapp',
                 redirect: '/coming-soon/whatsapp'

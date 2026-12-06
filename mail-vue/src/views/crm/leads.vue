@@ -81,13 +81,48 @@
           <el-table-column prop="value_cents" label="Value" min-width="120" align="right">
             <template #default="scope">{{ formatMoney(scope.row.value_cents, scope.row.currency) }}</template>
           </el-table-column>
-          <el-table-column label="Actions" fixed="right" min-width="160">
+          <el-table-column label="Actions" fixed="right" min-width="120">
             <template #default="scope">
               <el-button v-perm="'leads:edit'" type="text" size="small" icon="edit" @click="openLeadDialog(scope.row)" />
               <el-button v-perm="'leads:delete'" type="text" size="small" icon="delete" @click="deleteLead(scope.row)" />
             </template>
           </el-table-column>
         </el-table>
+        <div v-if="leads.length" class="lead-cards" aria-label="Lead list">
+          <article v-for="lead in leads" :key="lead.id" class="lead-card">
+            <header class="lead-card-head">
+              <span class="contact-avatar">{{ avatarInitial(lead.name) }}</span>
+              <div class="lead-card-identity">
+                <strong>{{ lead.name }}</strong>
+                <span>{{ lead.company || lead.email || lead.phone || 'No contact details yet' }}</span>
+              </div>
+              <el-tag :type="leadStatusType(lead.status)" size="small">{{ lead.status }}</el-tag>
+            </header>
+            <dl class="lead-card-details">
+              <div><dt>Source</dt><dd>{{ lead.source || 'Manual' }}</dd></div>
+              <div><dt>Value</dt><dd>{{ formatMoney(lead.value_cents, lead.currency) }}</dd></div>
+            </dl>
+            <div class="lead-card-owner">
+              <span>Owner</span>
+              <el-select
+                v-if="hasPerm('leads:assign')"
+                :model-value="lead.assignee_id ?? null"
+                placeholder="Unassigned"
+                filterable
+                clearable
+                :loading="assigningId === lead.id"
+                @change="value => assignLead(lead, value)"
+              >
+                <el-option v-for="member in members" :key="member.userId" :label="member.label" :value="member.userId" />
+              </el-select>
+              <strong v-else>{{ lead.assignee || 'Unassigned' }}</strong>
+            </div>
+            <footer class="lead-card-actions">
+              <el-button v-perm="'leads:edit'" @click="openLeadDialog(lead)">Edit</el-button>
+              <el-button v-perm="'leads:delete'" type="danger" plain @click="deleteLead(lead)">Archive</el-button>
+            </footer>
+          </article>
+        </div>
         <div v-else class="empty-state">
           <p>No leads yet.</p>
           <el-button v-perm="'leads:add'" type="primary" @click="openLeadDialog">Add your first lead</el-button>
@@ -136,8 +171,15 @@
               <el-option label="EUR" value="EUR" />
             </el-select>
           </el-form-item>
-          <el-form-item label="Assigned to" prop="assigned_to">
-            <el-input v-model="leadForm.assigned_to" placeholder="User ID" />
+          <el-form-item label="Owner" prop="assignee_id">
+            <el-select v-model="leadForm.assignee_id" placeholder="Choose a team member" filterable clearable style="width: 100%">
+              <el-option
+                v-for="member in members"
+                :key="member.userId"
+                :label="member.label"
+                :value="member.userId"
+              />
+            </el-select>
           </el-form-item>
           <el-form-item label="Notes" prop="notes">
             <el-input v-model="leadForm.notes" type="textarea" rows="3" />
@@ -187,7 +229,7 @@ const leadForm = ref({
   value_cents: 0,
   currency: 'KES',
   notes: '',
-  assigned_to: null
+  assignee_id: null
 })
 
 const canAdd = computed(() => hasPerm('leads:add'))
@@ -258,9 +300,9 @@ function leadStatusType(status) {
 
 function openLeadDialog(lead = null) {
   if (lead) {
-    leadForm.value = { ...lead }
+    leadForm.value = { ...lead, assignee_id: lead.assignee_id ?? null }
   } else {
-    leadForm.value = { id: null, name: '', email: '', phone: '', company: '', source: 'manual', status: 'new', value_cents: 0, currency: 'KES', notes: '', assigned_to: null }
+    leadForm.value = { id: null, name: '', email: '', phone: '', company: '', source: 'manual', status: 'new', value_cents: 0, currency: 'KES', notes: '', assignee_id: null }
   }
   leadDialogVisible.value = true
 }
@@ -350,6 +392,8 @@ onMounted(() => {
   min-width: 0;
 }
 
+.lead-cards { display: none; }
+
 .card-header {
   display: flex;
   align-items: center;
@@ -411,5 +455,80 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+@media (max-width: 700px) {
+  .crm-container {
+    padding: 18px 12px calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .crm-header {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .crm-title h1 { font-size: 24px; }
+
+  .card-header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .crm-card :deep(.el-table) { display: none; }
+  .lead-cards { display: grid; gap: 10px; }
+
+  .lead-card {
+    display: grid;
+    gap: 14px;
+    padding: 14px;
+    border: 1px solid var(--hq-border);
+    border-radius: 12px;
+    background: var(--hq-surface);
+  }
+
+  .lead-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .lead-card-identity {
+    min-width: 0;
+    display: grid;
+    gap: 2px;
+    flex: 1;
+  }
+
+  .lead-card-identity strong,
+  .lead-card-identity span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lead-card-identity span { color: var(--hq-muted); font-size: 12px; }
+
+  .lead-card-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+  }
+
+  .lead-card-details div { display: grid; gap: 3px; }
+  .lead-card-details dt,
+  .lead-card-owner > span { color: var(--hq-muted); font-size: 11px; }
+  .lead-card-details dd { margin: 0; color: var(--hq-text); font-size: 13px; }
+
+  .lead-card-owner { display: grid; gap: 6px; }
+  .lead-card-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lead-card-actions :deep(.el-button) { min-height: 44px; margin: 0; }
+
+  :deep(.el-dialog) {
+    width: calc(100vw - 20px) !important;
+    margin-top: max(10px, env(safe-area-inset-top, 0px)) !important;
+    max-height: calc(100dvh - 20px - env(safe-area-inset-top, 0px));
+  }
 }
 </style>

@@ -121,7 +121,8 @@ const requirePerms = [
 	'/team',
 	'/announcements',
 	'/connections',
-	'/invitations'
+	'/invitations',
+	'/social-content'
 	];
 
 const premKey = {
@@ -232,7 +233,11 @@ const premKey = {
 	'integrations:query': ['/integrations'],
 	'integrations:add': ['/integrations'],
 	'integrations:edit': ['/integrations'],
-	'ai:use': ['/ai']
+	'ai:use': ['/ai'],
+	'social-content:query': ['/social-content'],
+	'social-content:add': ['/social-content'],
+	'social-content:edit': ['/social-content'],
+	'social-content:delete': ['/social-content']
 };
 
 app.use('*', async (c, next) => {
@@ -354,13 +359,6 @@ app.use('*', async (c, next) => {
 	if (permIndex > -1) {
 
 		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
-		// These are the two permanent company control accounts. Keep the
-		// authority decision server-side and explicit so an old session cache or
-		// a stale deny override cannot lock the owner out of Company Settings.
-		const controlEmail = String(authInfo.user.email || '').trim().toLowerCase();
-		if (controlEmail === 'rodney@getxpass.net' || controlEmail === 'admin@getxpass.net') {
-			permKeys.push('*');
-		}
 		// Hand the already-resolved plan to the route handler. This only lives for
 		// this request, so a permission change still applies on the next request.
 		c.set('permissionKeys', { userId: authInfo.user.userId, keys: [...new Set(permKeys)] });

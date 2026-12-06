@@ -24,17 +24,16 @@
   </el-container>
   <writer ref="writerRef" />
   <AiPanel />
-  <MobileBottomNav />
 </template>
 <script setup>
 import Aside from '@/layout/aside/index.vue'
 import Header from '@/layout/header/index.vue'
 import Main from '@/layout/main/index.vue'
 import AiPanel from '@/components/ai-panel/index.vue'
-import MobileBottomNav from '@/components/mobile-bottom-nav/index.vue'
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import {useUiStore} from "@/store/ui.js";
 import writer from '@/layout/write/index.vue'
+import { startMailAlerts, stopMailAlerts } from '@/services/mail-alerts.js'
 
 const uiStore = useUiStore();
 const writerRef = ref({})
@@ -60,11 +59,13 @@ onMounted(() => {
   window.addEventListener('resize', handleResize)
   window.addEventListener('keydown', handleComposeShortcut)
   handleResize()
+  startMailAlerts()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', handleResize)
   window.removeEventListener('keydown', handleComposeShortcut)
+  stopMailAlerts()
 })
 </script>
 <style lang="scss" scoped>
@@ -235,10 +236,8 @@ onBeforeUnmount(() => {
     flex-basis: min(330px, calc(100vw - 42px));
   }
 
-  /* Reserve space for the fixed mobile bottom nav so content is not hidden. */
   .main-container {
-    padding-bottom: 66px;
-    padding-bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 

@@ -853,7 +853,14 @@ function resetForm(initialContent = '') {
 
 function hasDraftContent() {
   const body = form.content || editor.value?.getContent?.() || ''
-  return Boolean(body || form.subject || (form.receiveEmail && form.receiveEmail.length))
+  return Boolean(
+    body
+    || form.subject
+    || form.receiveEmail?.length
+    || form.ccEmail?.length
+    || form.bccEmail?.length
+    || form.attachments?.length
+  )
 }
 
 async function persistDraft() {
@@ -867,6 +874,7 @@ async function persistDraft() {
     delete payload.attachments
     if (form.draftId) {
       await db.value.draft.update(form.draftId, payload)
+      await db.value.att.put({draftId: form.draftId, attachments: toRaw(form.attachments || [])})
     } else {
       const createPayload = {...payload}
       delete createPayload.draftId
@@ -892,7 +900,16 @@ function scheduleDraftSave() {
 }
 
 watch(
-  () => [form.subject, form.content, form.receiveEmail, form.accountId],
+  () => [
+    form.subject,
+    form.content,
+    form.receiveEmail,
+    form.ccEmail,
+    form.bccEmail,
+    form.attachments,
+    form.accountId,
+    form.manyType,
+  ],
   () => {
     if (show.value) scheduleDraftSave()
   },
@@ -1020,6 +1037,8 @@ async function open(options = {}) {
 
 function openDraft(draft) {
   Object.assign(form, {...draft, manyType: draft.manyType || 'together'})
+  showCc.value = Boolean(form.ccEmail?.length)
+  showBcc.value = Boolean(form.bccEmail?.length)
   quotedContent.value = ''
   if (!form.content) {
     form.content = newDraftContent()
