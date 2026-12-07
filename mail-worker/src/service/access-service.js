@@ -1,4 +1,4 @@
-import permService from './perm-service';
+import permService, {isControlEmail} from './perm-service';
 import scopeService from './scope-service';
 import roleService from './role-service';
 import BizError from '../error/biz-error';
@@ -206,7 +206,10 @@ const AREAS = [
 		key: 'whatsapp',
 		label: 'WhatsApp',
 		actions: [
-			{ key: 'send', perm: 'whatsapp:send', allow: 'Send WhatsApp messages', deny: 'Send WhatsApp messages' }
+			{ key: 'view', perm: 'whatsapp:query', allow: 'View the shared WhatsApp inbox', deny: 'View WhatsApp' },
+			{ key: 'send', perm: 'whatsapp:send', allow: 'Send WhatsApp messages', deny: 'Send WhatsApp messages' },
+			{ key: 'assign', perm: 'whatsapp:assign', allow: 'Assign WhatsApp conversations', deny: 'Assign WhatsApp conversations' },
+			{ key: 'manage', perm: 'whatsapp:manage', allow: 'Close, reopen and organize WhatsApp conversations', deny: 'Manage the WhatsApp inbox' }
 		]
 	},
 	{
@@ -332,6 +335,13 @@ const accessService = {
 		const overrides = await c.env.db.prepare(
 			`SELECT perm_key, effect FROM user_perm_override WHERE user_id = ? ORDER BY perm_key`
 		).bind(userId).all();
+		const baseline = await c.env.db.prepare(`
+			SELECT DISTINCT p.perm_key
+			FROM perm p
+			JOIN role_perm rp ON rp.perm_id = p.perm_id
+			JOIN user u ON u.type = rp.role_id
+			WHERE u.user_id = ? AND p.type = 2
+		`).bind(userId).all();
 
 		return {
 			userId,
@@ -342,6 +352,9 @@ const accessService = {
 			role: member?.role_id ? { roleId: member.role_id, name: member.role_name } : null,
 			scope,
 			overrides: overrides.results || [],
+			baselinePermKeys: (baseline.results || []).map(row => row.perm_key).filter(Boolean),
+			effectivePermKeys: keys,
+			protectedControlAccount: isControlEmail(c.env, member?.email),
 			...model
 		};
 	},
@@ -362,10 +375,13 @@ const accessService = {
 		}
 
 		const member = await c.env.db.prepare(
-			`SELECT user_id FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`
+			`SELECT user_id, email FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`
 		).bind(userId).first();
 		if (!member) {
 			throw new BizError('Member not found', 404);
+		}
+		if (isControlEmail(c.env, member.email)) {
+			throw new BizError('This protected control account always has full company access.', 409);
 		}
 
 		// Reject unknown keys so a typo cannot create a dead override that never
@@ -437,9 +453,12 @@ const accessService = {
 		}
 
 		const member = await c.env.db.prepare(
-			`SELECT user_id FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`
+			`SELECT user_id, email FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`
 		).bind(userId).first();
 		if (!member) throw new BizError('Member not found', 404);
+		if (isControlEmail(c.env, member.email)) {
+			throw new BizError('This protected control account always has full company access.', 409);
+		}
 
 		const knownSet = new Set();
 		for (const batch of batches(allKeys)) {

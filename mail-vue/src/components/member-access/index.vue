@@ -12,6 +12,11 @@
         <strong>Role default</strong> follows the role, <strong>Allow</strong> grants it, and <strong>Block</strong> removes it even if the role normally allows it.
       </p>
 
+      <div v-if="protectedControlAccount" class="ma-protected" role="status">
+        <Icon icon="fluent:shield-lock-20-filled" width="18" height="18" />
+        <span><strong>Protected company control account.</strong> This person always has full company access so XPass cannot lock every administrator out.</span>
+      </div>
+
       <div class="ma-filter">
         <el-input v-model="filter" placeholder="Filter permissions" clearable size="small">
           <template #prefix>
@@ -28,10 +33,10 @@
         </div>
         <div class="ma-global-actions">
           <span class="ma-global-label">Set all modules:</span>
-          <el-button size="small" @click="applyGlobal('view')">View access</el-button>
-          <el-button size="small" @click="applyGlobal('full')">Can manage</el-button>
-          <el-button size="small" @click="applyGlobal('deny')">No access</el-button>
-          <el-button size="small" text @click="applyGlobal('inherit')">Use role defaults</el-button>
+          <el-button size="small" :disabled="protectedControlAccount" @click="applyGlobal('view')">View access</el-button>
+          <el-button size="small" :disabled="protectedControlAccount" @click="applyGlobal('full')">Can manage</el-button>
+          <el-button size="small" :disabled="protectedControlAccount" @click="applyGlobal('deny')">No access</el-button>
+          <el-button size="small" text :disabled="protectedControlAccount" @click="applyGlobal('inherit')">Use role defaults</el-button>
         </div>
       </div>
 
@@ -46,15 +51,19 @@
           <div class="ma-module-control">
             <span>Whole module</span>
             <div class="ma-preset-boxes" role="group" :aria-label="`${group.label} access level`">
-              <button v-for="preset in modulePresets" :key="preset.value" type="button" :class="{active: modulePreset(group) === preset.value}" :disabled="preset.value === 'custom'" @click="setModulePreset(group, preset.value)">{{ preset.label }}</button>
+              <button v-for="preset in modulePresets" :key="preset.value" type="button" :class="{active: modulePreset(group) === preset.value}" :disabled="preset.value === 'custom' || protectedControlAccount" @click="setModulePreset(group, preset.value)">{{ preset.label }}</button>
             </div>
           </div>
 
           <div v-show="isOpen(group.id)" class="ma-leaves">
             <div v-for="leaf in group.leaves" :key="leaf.perm_id" class="ma-leaf">
-              <span class="ma-leaf-copy"><strong>{{ leaf.label }}</strong><small>{{ capabilityExplanation(leaf.perm_key) }}</small></span>
+              <span class="ma-leaf-copy">
+                <strong>{{ leaf.label }}</strong>
+                <small>{{ capabilityExplanation(leaf.perm_key) }}</small>
+                <em :class="effectiveAllowed(leaf.perm_key) ? 'is-allowed' : 'is-blocked'">{{ accessSource(leaf.perm_key) }}</em>
+              </span>
               <div class="ma-choice-boxes" role="group" :aria-label="`${leaf.label} permission`">
-                <button v-for="choice in choices" :key="choice.value" type="button" :class="[choice.value, {active: draft[leaf.perm_key] === choice.value}]" :aria-pressed="draft[leaf.perm_key] === choice.value" @click="draft[leaf.perm_key] = choice.value">{{ choice.label }}</button>
+                <button v-for="choice in choices" :key="choice.value" type="button" :class="[choice.value, {active: draft[leaf.perm_key] === choice.value}]" :aria-pressed="draft[leaf.perm_key] === choice.value" :disabled="protectedControlAccount" @click="draft[leaf.perm_key] = choice.value">{{ choice.label }}</button>
               </div>
             </div>
           </div>
@@ -68,7 +77,8 @@
 
     <template #footer>
       <el-button @click="visible = false">Cancel</el-button>
-      <el-button type="primary" :loading="saving" @click="save">Save access</el-button>
+      <el-button v-if="!protectedControlAccount" type="primary" :loading="saving" @click="save">Save access</el-button>
+      <el-button v-else type="primary" @click="visible = false">Close</el-button>
     </template>
   </el-drawer>
 </template>
@@ -102,6 +112,9 @@ const draft = reactive({})
 const initial = reactive({})
 const filter = ref('')
 const open = reactive({})
+const baselinePermKeys = ref(new Set())
+const effectivePermKeys = ref(new Set())
+const protectedControlAccount = ref(false)
 const choices = [
   {label: 'Role default', value: 'inherit'},
   {label: 'Allow', value: 'allow'},
@@ -129,6 +142,9 @@ async function load() {
     const [tree, data] = await Promise.all([rolePermTree(), accessPreview(props.userId)])
     groups.value = groupPermissions(tree || [])
     const overrides = new Map((data?.overrides || []).map((o) => [o.perm_key, o.effect]))
+    baselinePermKeys.value = new Set(data?.baselinePermKeys || [])
+    effectivePermKeys.value = new Set(data?.effectivePermKeys || [])
+    protectedControlAccount.value = Boolean(data?.protectedControlAccount)
     for (const group of groups.value) {
       for (const leaf of group.leaves) {
         const state = overrides.get(leaf.perm_key) || 'inherit'
@@ -150,6 +166,9 @@ function reset() {
   for (const key of Object.keys(open)) delete open[key]
   groups.value = []
   filter.value = ''
+  baselinePermKeys.value = new Set()
+  effectivePermKeys.value = new Set()
+  protectedControlAccount.value = false
 }
 
 function isOpen(id) {
@@ -196,6 +215,20 @@ function capabilityExplanation(permKey) {
   return explanations[action] || 'Use this capability in the module.'
 }
 
+function effectiveAllowed(permKey) {
+  return effectivePermKeys.value.has(permKey)
+}
+
+function accessSource(permKey) {
+  if (protectedControlAccount.value) return 'Allowed · protected control access'
+  const direct = draft[permKey]
+  const baseline = baselinePermKeys.value.has(permKey)
+  const effective = effectiveAllowed(permKey)
+  if (direct === 'allow') return 'Allowed · direct exception'
+  if (direct === 'deny') return 'Blocked · direct exception'
+  return `${effective ? 'Allowed' : 'Blocked'} · role ${baseline ? 'allows' : 'does not allow'}`
+}
+
 const summary = computed(() => {
   let allow = 0
   let deny = 0
@@ -238,6 +271,7 @@ function modulePreset(group) {
 }
 
 function setModulePreset(group, preset) {
+  if (protectedControlAccount.value) return
   if (preset === 'custom') return
   for (const leaf of group.leaves) {
     if (preset === 'inherit') draft[leaf.perm_key] = 'inherit'
@@ -260,7 +294,7 @@ function groupSummary(group) {
 }
 
 async function save() {
-  if (!props.userId) return
+  if (!props.userId || protectedControlAccount.value) return
   saving.value = true
   try {
     const allow = []
@@ -311,6 +345,21 @@ async function save() {
   padding-bottom: 4px;
   z-index: 1;
 }
+
+.ma-protected {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 11px 12px;
+  border: 1px solid color-mix(in srgb, var(--hq-accent) 35%, var(--hq-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--hq-accent) 8%, transparent);
+  color: var(--hq-text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.ma-protected svg { flex: 0 0 auto; color: var(--hq-accent); }
 
 .ma-global {
   display: flex;
@@ -481,6 +530,15 @@ async function save() {
   font-size: 10.5px;
   line-height: 1.35;
 }
+
+.ma-leaf-copy em {
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 650;
+}
+
+.ma-leaf-copy em.is-allowed { color: #22c55e; }
+.ma-leaf-copy em.is-blocked { color: var(--hq-muted); }
 
 .ma-empty {
   padding: 40px 20px;

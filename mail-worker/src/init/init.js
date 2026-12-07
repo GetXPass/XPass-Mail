@@ -107,7 +107,8 @@ const dbInit = {
 			['v3_56', () => this.v3_56DB(c)],
 			['v3_57', () => this.v3_57DB(c)],
 			['v3_58', () => this.v3_58DB(c)],
-			['v3_59', () => this.v3_59DB(c)]
+			['v3_59', () => this.v3_59DB(c)],
+			['v3_60', () => this.v3_60DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3700,6 +3701,38 @@ async v3_19DB(c) {
 		await addColumn('whatsapp_messages', 'delivery_error', "TEXT NOT NULL DEFAULT ''");
 		await c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_whatsapp_conversation_external ON whatsapp_conversations(external_contact_id) WHERE external_contact_id IS NOT NULL`).run();
 		await c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_whatsapp_message_meta ON whatsapp_messages(meta_message_id) WHERE meta_message_id IS NOT NULL`).run();
+	},
+
+	// v3_60: split WhatsApp access into viewing, sending, assigning and inbox
+	// management. Existing members keep their current behaviour: anyone who was
+	// already trusted to send may assign, while company control accounts receive
+	// the complete management set through the normal super-admin resolver.
+	async v3_60DB(c) {
+		const group = await c.env.db.prepare(`SELECT pid FROM perm WHERE perm_key = 'whatsapp:query' LIMIT 1`).first();
+		const parentId = Number(group?.pid || 0);
+		for (const [name, key, sort] of [
+			['Assign WhatsApp conversations', 'whatsapp:assign', 3],
+			['Manage the WhatsApp inbox', 'whatsapp:manage', 4]
+		]) {
+			await c.env.db.prepare(
+				`INSERT OR IGNORE INTO perm (name, perm_key, pid, type, sort) VALUES (?, ?, ?, 2, ?)`
+			).bind(name, key, parentId, sort).run();
+		}
+
+		await c.env.db.prepare(`
+			INSERT OR IGNORE INTO role_perm (role_id, perm_id)
+			SELECT rp.role_id, target.perm_id
+			FROM role_perm rp
+			JOIN perm current ON current.perm_id = rp.perm_id AND current.perm_key = 'whatsapp:send'
+			JOIN perm target ON target.perm_key = 'whatsapp:assign'
+		`).run();
+
+		const addColumn = async (table, column, definition) => {
+			try { await c.env.db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run(); } catch { /* already present */ }
+		};
+		await addColumn('whatsapp_conversations', 'tags', "TEXT NOT NULL DEFAULT '[]'");
+		await addColumn('whatsapp_conversations', 'crm_contact_id', 'INTEGER');
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_whatsapp_conversations_assignee ON whatsapp_conversations(assigned_to, status, is_del)`).run();
 	},
 
 	async v3_29DB(c) {

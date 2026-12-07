@@ -13,6 +13,11 @@ const CONTROL_EMAILS = new Set([
 	'lemaron@getxpass.net',
 ]);
 
+export function isControlEmail(env, email) {
+	const normalized = String(email || '').trim().toLowerCase();
+	return normalized === String(env?.admin || '').trim().toLowerCase() || CONTROL_EMAILS.has(normalized);
+}
+
 const permService = {
 	async tree(c) {
 		// The access drawer requests this catalogue alongside the member preview.
@@ -96,7 +101,7 @@ const permService = {
 		// real permission key so newly added modules work immediately and stale
 		// historical deny rows cannot lock an owner out of the company.
 		const controlEmail = String(userRow.email || '').trim().toLowerCase();
-		if (userRow.email === c.env.admin || CONTROL_EMAILS.has(controlEmail)) {
+		if (isControlEmail(c.env, controlEmail)) {
 			const all = await c.env.db.prepare(`SELECT perm_key FROM perm WHERE type = ${permConst.type.BUTTON}`).all();
 			for (const p of all.results || []) {
 				if (p.perm_key) keys.add(p.perm_key);

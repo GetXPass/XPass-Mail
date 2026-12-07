@@ -1,0 +1,12 @@
+# Copy to .dev.vars for local development only. Never commit real values.
+WHATSAPP_ACCESS_TOKEN=
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN=
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_API_VERSION=v22.0
+
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:support@getxpass.net
+
+REACHER_URL=http://127.0.0.1:8080

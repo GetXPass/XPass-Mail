@@ -5,6 +5,7 @@
 	"scripts": {
 		"dev": "wrangler dev --config wrangler-dev.toml --local --ip 127.0.0.1 --port 8787 --persist-to .wrangler/local",
 		"setup:local": "node scripts/setup-local.mjs",
+		"check:integrations": "node scripts/check-integrations.mjs",
 		"init:local": "node scripts/init-local.mjs",
 		"reset:local": "node scripts/reset-local.mjs",
 		"test:unit": "vitest run --config vitest.unit.config.js",

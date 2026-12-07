@@ -408,7 +408,7 @@ function methodToPermSuffix(method) {
 	}
 }
 
-function pathToResourcePerm(path, permKeys, suffix) {
+export function pathToResourcePerm(path, permKeys, suffix) {
 	const segmentMatch = path.match(/^\/([a-zA-Z-]+)/);
 	if (!segmentMatch) return false;
 	// Route segments are camel case while permission keys are hyphenated.
@@ -421,7 +421,10 @@ function pathToResourcePerm(path, permKeys, suffix) {
 	}
 	if (resource === 'whatsapp') {
 		if (suffix === 'query') return permKeys.includes('whatsapp:query') || permKeys.includes('*');
-		return permKeys.includes('whatsapp:send') || permKeys.includes('*');
+		if (/^\/whatsapp\/send$/.test(path)) return permKeys.includes('whatsapp:send') || permKeys.includes('*');
+		if (/^\/whatsapp\/conversations\/\d+\/assign$/.test(path)) return permKeys.includes('whatsapp:assign') || permKeys.includes('*');
+		if (/^\/whatsapp\/conversations\/\d+\/(state|details)$/.test(path)) return permKeys.includes('whatsapp:manage') || permKeys.includes('*');
+		return false;
 	}
 
 	if (resource === 'approvals') {

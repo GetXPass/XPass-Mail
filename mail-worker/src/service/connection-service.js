@@ -50,6 +50,30 @@ const CATALOGUE = [
 		docs: 'Notifications point back to HQ. They are never a reply channel to customers.',
 		permissions: [],
 		availability: 'managed'
+	},
+	{
+		provider: 'push_notifications',
+		name: 'Phone notifications',
+		group: 'Comms',
+		purpose: 'Alerts members about new mail and WhatsApp messages after they install HQ and enable notifications.',
+		statusLabel: 'Web Push delivery',
+		secrets: true,
+		identityLabel: 'VAPID contact',
+		docs: 'Configured through deployment secrets. Each member then enables notifications on their own device.',
+		permissions: [],
+		availability: 'managed'
+	},
+	{
+		provider: 'email_verification',
+		name: 'CRM email verification',
+		group: 'CRM',
+		purpose: 'Checks lead email quality before outreach while keeping lead saving available during verifier downtime.',
+		statusLabel: 'Self-hosted Reacher',
+		secrets: false,
+		identityLabel: 'Internal service URL',
+		docs: 'Configured through REACHER_URL. Use a private or access-controlled self-hosted Reacher instance.',
+		permissions: ['leads:query'],
+		availability: 'managed'
 	}
 ];
 
@@ -72,9 +96,13 @@ const connectionService = {
 		// Cloudflare's bound email service is the source of truth for outbound
 		// notification delivery. It is configured with the deployment, not by
 		// typing an arbitrary domain into a dashboard form.
-		const managedConnected = def.availability === 'managed' && (def.provider === 'whatsapp'
-			? Boolean(c.env.WHATSAPP_ACCESS_TOKEN && c.env.WHATSAPP_APP_SECRET && c.env.WHATSAPP_VERIFY_TOKEN && c.env.WHATSAPP_PHONE_NUMBER_ID)
-			: Boolean(c.env.forward || c.env.email || c.env.resend));
+		const managedChecks = {
+			whatsapp: () => Boolean(c.env.WHATSAPP_ACCESS_TOKEN && c.env.WHATSAPP_APP_SECRET && c.env.WHATSAPP_VERIFY_TOKEN && c.env.WHATSAPP_PHONE_NUMBER_ID),
+			email_forwarding: () => Boolean(c.env.forward || c.env.email || c.env.resend),
+			push_notifications: () => Boolean(c.env.VAPID_PUBLIC_KEY && c.env.VAPID_PRIVATE_KEY && c.env.VAPID_SUBJECT),
+			email_verification: () => Boolean(c.env.REACHER_URL)
+		};
+		const managedConnected = def.availability === 'managed' && Boolean(managedChecks[def.provider]?.());
 		const configured = managedConnected || Boolean(row?.secret_ref) || Boolean(row?.identity);
 		return {
 			provider: def.provider,
@@ -91,7 +119,12 @@ const connectionService = {
 			secretHint: def.secretHint || '',
 			help: def.docs,
 			permissions: def.permissions || [],
-			identity: managedConnected ? (def.provider === 'whatsapp' ? 'XPass WhatsApp Business number' : (c.env.domain?.[0] || row?.identity || 'Configured XPass sending domain')) : (row?.identity || ''),
+			identity: managedConnected ? ({
+				whatsapp: 'XPass WhatsApp Business number',
+				email_forwarding: c.env.domain?.[0] || 'Configured XPass sending domain',
+				push_notifications: c.env.VAPID_SUBJECT || 'Configured notification contact',
+				email_verification: 'Internal Reacher service'
+			}[def.provider] || row?.identity || 'Configured') : (row?.identity || ''),
 			status: managedConnected ? 'connected' : (row?.status || 'not_configured'),
 			lastCheckedAt: row?.last_checked_at || null,
 			lastError: row?.last_error || '',
