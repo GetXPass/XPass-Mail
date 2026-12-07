@@ -285,7 +285,9 @@ const roleService = {
 		`).bind(...ids).all();
 		return results.map(row => ({
 			userId: row.user_id,
-			role: { banEmail: row.ban_email, availDomain: row.avail_domain, dataScope: row.data_scope }
+			banEmail: row.ban_email || '',
+			availDomain: row.avail_domain || '',
+			dataScope: row.data_scope || ''
 		}));
 	},
 
