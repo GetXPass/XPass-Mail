@@ -265,7 +265,8 @@ const routes = [
             {
                 path: '/whatsapp',
                 name: 'whatsapp',
-                redirect: '/coming-soon/whatsapp'
+                component: () => import('@/views/whatsapp/index.vue'),
+                meta: {title: 'whatsapp', name: 'whatsapp', menu: true}
             },
             {
                 path: '/ai',

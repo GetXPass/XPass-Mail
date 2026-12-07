@@ -158,7 +158,7 @@ export function createWsClient(scope) {
 				clearHeartbeat();
 				return;
 			}
-			if (payload?.type !== 'new_message') {
+			if (!['new_message', 'new_whatsapp'].includes(payload?.type)) {
 				return;
 			}
 			options?.onMessage?.(payload);

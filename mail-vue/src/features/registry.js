@@ -31,7 +31,7 @@ export const FEATURE_STATUS = {
 
   // These are intentional explainers until their real, permission-aware
   // services are ready. Every other listed module is live.
-  whatsapp: 'comingSoon',
+  whatsapp: 'active',
   projects: 'active',
   calendar: 'active',
   notes: 'active',

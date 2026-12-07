@@ -50,8 +50,7 @@ export const workspaceModules = [
         available: true,
         routeName: 'whatsapp',
         routeNames: ['whatsapp'],
-        // Coming-soon teaser: no real backend yet, so it is shown to everyone and
-        // opens the explainer page rather than being gated behind whatsapp:query.
+        requiredPermission: 'whatsapp:query',
     },
     {
         id: 'xpass-one',

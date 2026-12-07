@@ -17,13 +17,11 @@ const CATALOGUE = [
 		purpose: 'One official XPass number that authorised team members handle together from HQ.',
 		statusLabel: 'Shared team inbox',
 		secrets: true,
-		secretLabel: 'Provider access token',
-		secretHint: 'Used only to send and receive on the company number. Never shown again after saving.',
 		identityLabel: 'Company WhatsApp number',
 		identityPlaceholder: '+254 7XX XXX XXX',
-		docs: 'The company number is connected once by an administrator. Team members never sign in to WhatsApp themselves.',
+		docs: 'The company number is connected once through deployment secrets. Team members never sign in to WhatsApp themselves.',
 		permissions: ['whatsapp:query'],
-		availability: 'coming_soon'
+		availability: 'managed'
 	},
 	{
 		provider: 'ai_provider',
@@ -74,7 +72,9 @@ const connectionService = {
 		// Cloudflare's bound email service is the source of truth for outbound
 		// notification delivery. It is configured with the deployment, not by
 		// typing an arbitrary domain into a dashboard form.
-		const managedConnected = def.availability === 'managed' && Boolean(c.env.forward || c.env.email || c.env.resend);
+		const managedConnected = def.availability === 'managed' && (def.provider === 'whatsapp'
+			? Boolean(c.env.WHATSAPP_ACCESS_TOKEN && c.env.WHATSAPP_APP_SECRET && c.env.WHATSAPP_VERIFY_TOKEN && c.env.WHATSAPP_PHONE_NUMBER_ID)
+			: Boolean(c.env.forward || c.env.email || c.env.resend));
 		const configured = managedConnected || Boolean(row?.secret_ref) || Boolean(row?.identity);
 		return {
 			provider: def.provider,
@@ -91,7 +91,7 @@ const connectionService = {
 			secretHint: def.secretHint || '',
 			help: def.docs,
 			permissions: def.permissions || [],
-			identity: managedConnected ? (c.env.domain?.[0] || row?.identity || 'Configured XPass sending domain') : (row?.identity || ''),
+			identity: managedConnected ? (def.provider === 'whatsapp' ? 'XPass WhatsApp Business number' : (c.env.domain?.[0] || row?.identity || 'Configured XPass sending domain')) : (row?.identity || ''),
 			status: managedConnected ? 'connected' : (row?.status || 'not_configured'),
 			lastCheckedAt: row?.last_checked_at || null,
 			lastError: row?.last_error || '',
@@ -129,7 +129,7 @@ const connectionService = {
 	async save(c, provider, body, actorId, secretService) {
 		const { def, row } = await this.ensureRow(c, provider);
 		if (def.availability === 'coming_soon') throw new BizError('This connection is not available yet.', 409);
-		if (def.availability === 'managed') throw new BizError('Email delivery is managed by the XPass deployment and cannot be changed from this page.', 409);
+		if (def.availability === 'managed') throw new BizError(`${def.name} is managed by the XPass deployment and cannot be changed from this page.`, 409);
 
 		const patch = { update_time: now() };
 
@@ -173,7 +173,7 @@ const connectionService = {
 	async disconnect(c, provider, actorId) {
 		const { def } = await this.ensureRow(c, provider);
 		if (def.availability === 'coming_soon') throw new BizError('This connection is not available yet.', 409);
-		if (def.availability === 'managed') throw new BizError('Email delivery is managed by the XPass deployment and cannot be disconnected here.', 409);
+		if (def.availability === 'managed') throw new BizError(`${def.name} is managed by the XPass deployment and cannot be disconnected here.`, 409);
 		await c.env.db.prepare(
 			`UPDATE connection SET status = 'not_configured', secret_ref = '', identity = '',
 				last_error = '', last_checked_at = ?, update_time = ?, configured_by = ?

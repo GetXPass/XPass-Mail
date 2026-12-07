@@ -135,7 +135,8 @@
             <el-input v-model="leadForm.name" />
           </el-form-item>
           <el-form-item label="Email" prop="email">
-            <el-input v-model="leadForm.email" type="email" />
+            <div class="email-check"><el-input v-model="leadForm.email" type="email" @input="emailCheck=null"/><el-button :loading="checkingEmail" :disabled="!leadForm.email" @click="checkEmail">Check</el-button></div>
+            <div v-if="emailCheck" class="email-result" :class="`is-${emailCheck.status}`">{{ emailCheck.message || emailCheckLabel }}</div>
           </el-form-item>
           <el-form-item label="Phone" prop="phone">
             <el-input v-model="leadForm.phone" />
@@ -201,7 +202,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { hasPerm } from '@/perm/perm.js'
 import { useCreateIntent } from '@/composables/useCreateIntent.js'
-import { leadsList, leadsCreate, leadsUpdate, leadsDelete, leadsAssign } from '@/request/leads.js'
+import { leadsList, leadsCreate, leadsUpdate, leadsDelete, leadsAssign, leadsVerifyEmail } from '@/request/leads.js'
 import { useTeamMembers } from '@/composables/use-team-members.js'
 
 import { useConfirm } from '@/composables/use-confirm.js'
@@ -215,6 +216,9 @@ const assigningId = ref(null)
 const total = ref(0)
 const loading = ref(false)
 const saving = ref(false)
+const checkingEmail = ref(false)
+const emailCheck = ref(null)
+const emailCheckLabel = computed(() => ({safe:'Looks deliverable',risky:'Risky address — confirm before outreach',invalid:'This address appears invalid',unknown:'Could not confirm this mailbox',not_checked:'Verification service is not connected'}[emailCheck.value?.status] || 'Email checked'))
 
 const leadDialogVisible = ref(false)
 useCreateIntent(() => openLeadDialog())
@@ -299,12 +303,20 @@ function leadStatusType(status) {
 }
 
 function openLeadDialog(lead = null) {
+  emailCheck.value = null
   if (lead) {
     leadForm.value = { ...lead, assignee_id: lead.assignee_id ?? null }
   } else {
     leadForm.value = { id: null, name: '', email: '', phone: '', company: '', source: 'manual', status: 'new', value_cents: 0, currency: 'KES', notes: '', assignee_id: null }
   }
   leadDialogVisible.value = true
+}
+
+async function checkEmail() {
+  checkingEmail.value = true
+  try { emailCheck.value = await leadsVerifyEmail(leadForm.value.email) }
+  catch (error) { ElMessage({message:error.message || 'Could not verify this email.',type:'warning',plain:true}) }
+  finally { checkingEmail.value = false }
 }
 
 async function saveLead() {
@@ -456,6 +468,12 @@ onMounted(() => {
   justify-content: flex-end;
   gap: 10px;
 }
+
+.email-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
+.email-result { width: 100%; margin-top: 6px; font-size: 11px; line-height: 1.4; color: var(--hq-muted); }
+.email-result.is-safe { color: var(--hq-success); }
+.email-result.is-risky { color: var(--el-color-warning); }
+.email-result.is-invalid { color: var(--el-color-danger); }
 
 @media (max-width: 700px) {
   .crm-container {

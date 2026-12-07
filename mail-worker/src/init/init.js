@@ -106,7 +106,8 @@ const dbInit = {
 			['v3_55', () => this.v3_55DB(c)],
 			['v3_56', () => this.v3_56DB(c)],
 			['v3_57', () => this.v3_57DB(c)],
-			['v3_58', () => this.v3_58DB(c)]
+			['v3_58', () => this.v3_58DB(c)],
+			['v3_59', () => this.v3_59DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3685,6 +3686,20 @@ async v3_19DB(c) {
 			)
 		`).run();
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_push_subscription_user ON push_subscription(user_id)`).run();
+	},
+
+	async v3_59DB(c) {
+		const addColumn = async (table, column, definition) => {
+			try { await c.env.db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run(); } catch { /* already present */ }
+		};
+		await addColumn('whatsapp_conversations', 'external_contact_id', 'TEXT');
+		await addColumn('whatsapp_conversations', 'assigned_to', 'INTEGER');
+		await addColumn('whatsapp_messages', 'message_type', "TEXT NOT NULL DEFAULT 'text'");
+		await addColumn('whatsapp_messages', 'meta_message_id', 'TEXT');
+		await addColumn('whatsapp_messages', 'delivery_status', "TEXT NOT NULL DEFAULT 'received'");
+		await addColumn('whatsapp_messages', 'delivery_error', "TEXT NOT NULL DEFAULT ''");
+		await c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_whatsapp_conversation_external ON whatsapp_conversations(external_contact_id) WHERE external_contact_id IS NOT NULL`).run();
+		await c.env.db.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_whatsapp_message_meta ON whatsapp_messages(meta_message_id) WHERE meta_message_id IS NOT NULL`).run();
 	},
 
 	async v3_29DB(c) {

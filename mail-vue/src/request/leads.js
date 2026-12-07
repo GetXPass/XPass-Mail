@@ -19,3 +19,7 @@ export function leadsAssign(id, assignee_id) {
 export function leadsDelete(id) {
     return http.delete(`/crm/leads/${id}`);
 }
+
+export function leadsVerifyEmail(email) {
+    return http.post('/crm/leads/verify-email', { email });
+}

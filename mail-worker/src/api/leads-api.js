@@ -4,6 +4,7 @@ import userContext from '../security/user-context';
 import BizError from '../error/biz-error';
 import scopeService from '../service/scope-service';
 import permService from '../service/perm-service';
+import {verifyEmailAddress} from '../service/email-verification-service.js';
 
 function assigneeLabel(row) {
 	if (!row || !row.assignee_id) return null;
@@ -19,6 +20,11 @@ const ASSIGNEE_SELECT = `
 `;
 
 const ASSIGNEE_JOIN = `LEFT JOIN user u ON u.user_id = crm_leads.assignee_id`;
+
+app.post('/crm/leads/verify-email', async c => {
+	const body = await c.req.json().catch(() => ({}));
+	return c.json(result.ok(await verifyEmailAddress(c.env, body.email)));
+});
 
 app.get('/crm/leads', async (c) => {
 	const userId = userContext.getUserId(c);

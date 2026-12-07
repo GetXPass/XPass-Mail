@@ -35,19 +35,24 @@ export async function deletePushSubscription(env, userId, endpoint) {
 
 export async function sendMailPush(env, emailRow) {
 	const userId = Number(emailRow?.userId || emailRow?.user_id || 0);
-	const config = vapidConfig(env);
-	if (!userId || !config.configured) return;
-	const rows = await env.db.prepare(`SELECT endpoint, expiration_time, p256dh, auth FROM push_subscription WHERE user_id = ?`).bind(userId).all();
-	const notification = JSON.stringify({
+	if (!userId) return;
+	return sendPushNotification(env, userId, {
 		title: 'New mail in XPass HQ',
 		body: [emailRow?.sendEmail || emailRow?.send_email, emailRow?.subject].filter(Boolean).join(' — ') || 'A new message has arrived.',
 		url: '/email',
 		tag: `mail-${emailRow?.emailId || emailRow?.email_id || Date.now()}`,
 	});
+}
+
+export async function sendPushNotification(env, userId, notification) {
+	const config = vapidConfig(env);
+	if (!userId || !config.configured) return;
+	const rows = await env.db.prepare(`SELECT endpoint, expiration_time, p256dh, auth FROM push_subscription WHERE user_id = ?`).bind(userId).all();
+	const payload = JSON.stringify(notification);
 	await Promise.allSettled((rows.results || []).map(async row => {
 		const subscription = {endpoint: row.endpoint, expirationTime: row.expiration_time, keys: {p256dh: row.p256dh, auth: row.auth}};
 		try {
-			const request = await buildPushPayload({data: notification, options: {ttl: 86400, urgency: 'high', topic: 'xpass-mail'}}, subscription, config);
+			const request = await buildPushPayload({data: payload, options: {ttl: 86400, urgency: 'high', topic: String(notification?.tag || 'xpass-alert').slice(0, 32)}}, subscription, config);
 			const response = await fetch(subscription.endpoint, request);
 			if (response.status === 404 || response.status === 410) await removeSubscription(env, subscription.endpoint);
 		} catch (error) {

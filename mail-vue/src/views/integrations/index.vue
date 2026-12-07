@@ -154,7 +154,7 @@ import { comingSoonContent } from '@/features/coming-soon.js'
 
 // Providers that are not actually usable this release are shown as Coming Soon
 // instead of offering a Connect button that would only half-configure them.
-const COMING_SOON_PROVIDERS = { whatsapp: 'whatsapp', ai_provider: 'xpass-one' }
+const COMING_SOON_PROVIDERS = { ai_provider: 'xpass-one' }
 
 function comingSoonContentFor(item) {
   const key = COMING_SOON_PROVIDERS[item.provider]

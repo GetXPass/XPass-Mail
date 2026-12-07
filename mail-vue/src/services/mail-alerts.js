@@ -22,6 +22,18 @@ function openInbox() {
 }
 
 function showMailAlert(event) {
+  if (event?.type === 'new_whatsapp') {
+    const body = [event.contact, event.body].filter(Boolean).join(' — ') || 'A new WhatsApp message has arrived.'
+    const open = () => router.push({name: 'whatsapp'}).catch(() => {})
+    window.dispatchEvent(new CustomEvent('whatsapp:arrived', {detail: event}))
+    if (document.visibilityState !== 'visible' && window.Notification?.permission === 'granted') {
+      const notice = new Notification('New WhatsApp message', {body, icon: '/favicon.ico', tag: `xpass-whatsapp-${event.conversationId || Date.now()}`})
+      notice.onclick = () => { window.focus(); open(); notice.close() }
+    } else {
+      ElNotification({title: 'New WhatsApp message', message: body, type: 'success', duration: 7000, position: 'top-right', onClick: open})
+    }
+    return
+  }
   window.dispatchEvent(new CustomEvent('mail:arrived', {detail: event || {}}))
 
   const body = notificationBody(event)

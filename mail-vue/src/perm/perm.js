@@ -323,7 +323,7 @@ const routers = {
     'whatsapp:query': [{
         path: '/whatsapp',
         name: 'whatsapp',
-        redirect: '/coming-soon/whatsapp',
+        component: () => import('@/views/whatsapp/index.vue'),
         meta: {
             title: 'whatsapp',
             name: 'whatsapp',

@@ -22,7 +22,8 @@ const exclude = [
 	'/public/invoice',
 	'/telegram',
 	'/test',
-	'/oauth'
+	'/oauth',
+	'/whatsapp/webhook'
 ];
 
 // Endpoints a member holding an 'onboarding' scope session may reach. This is

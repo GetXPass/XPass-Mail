@@ -1,69 +1,15 @@
 import app from '../hono/hono';
 import result from '../model/result';
 import userContext from '../security/user-context';
+import BizError from '../error/biz-error';
+import {processWebhook,sendWhatsAppText,validWebhookSignature,verifyTokenFor,whatsappStatus} from '../service/whatsapp-service.js';
+import permService from '../service/perm-service';
+import {sendPushNotification} from '../service/push-notification-service.js';
 
-// SAFETY: One official XPass WhatsApp business number.
-// AI suggests replies only — never auto-sends. Human must explicitly approve every outgoing message.
-// The send endpoint REQUIRES human_approved=true in the body; otherwise it is rejected.
+app.get('/whatsapp/webhook',c=>{const q=c.req.query();if(q['hub.mode']==='subscribe'&&q['hub.verify_token']===verifyTokenFor(c.env))return c.text(q['hub.challenge']||'');return c.text('Verification failed',403)});
+app.post('/whatsapp/webhook',async c=>{const raw=await c.req.text();if(!await validWebhookSignature(raw,c.req.header('x-hub-signature-256'),c.env.WHATSAPP_APP_SECRET))return c.text('Invalid signature',401);let payload;try{payload=JSON.parse(raw)}catch{return c.text('Invalid payload',400)}const incoming=await processWebhook(c.env,payload);if(incoming.length){const item=incoming[0];const realtime={type:'new_whatsapp',count:incoming.length,contact:item.contactName||item.from,body:item.body,conversationId:item.conversationId};if(c.env.ws)c.executionCtx.waitUntil(c.env.ws.getByName('all-email').notify(realtime).catch(error=>console.error('WhatsApp websocket notify failed',error)));const notify=async()=>{const users=await c.env.db.prepare(`SELECT user_id FROM user WHERE COALESCE(is_del,0)=0 AND COALESCE(status,0)=0`).all();for(const user of users.results||[]){const keys=await permService.userPermKeys(c,user.user_id);if(!keys.includes('whatsapp:query')&&!keys.includes('*'))continue;if(c.env.ws)await c.env.ws.getByName(String(user.user_id)).notify(realtime);const eventKey=`whatsapp:${item.metaMessageId}`;const existing=await c.env.db.prepare(`SELECT id FROM notifications WHERE user_id = ? AND event_key = ? LIMIT 1`).bind(user.user_id,eventKey).first();if(!existing)await c.env.db.prepare(`INSERT INTO notifications (user_id,type,title,body,link,event_key,create_time) VALUES (?,'whatsapp','New WhatsApp message',?,'/whatsapp',?,CURRENT_TIMESTAMP)`).bind(user.user_id,`${item.contactName||item.from}: ${item.body}`,eventKey).run();await sendPushNotification(c.env,user.user_id,{title:'New WhatsApp message',body:`${item.contactName||item.from} — ${item.body}`,url:'/whatsapp',tag:`wa-${item.metaMessageId}`})}};c.executionCtx.waitUntil(notify().catch(error=>console.error('WhatsApp notification failed',error)))}return c.text('EVENT_RECEIVED')});
 
-app.get('/whatsapp/conversations', async (c) => {
-	const userId = userContext.getUserId(c);
-	const { page = 1, pageSize = 50 } = c.req.query();
-
-	const { results } = await c.env.db.prepare(
-		`SELECT * FROM whatsapp_conversations WHERE user_id = ? AND is_del = 0 ORDER BY last_message_at DESC LIMIT ? OFFSET ?`
-	).bind(userId, Number(pageSize), (Number(page) - 1) * Number(pageSize)).all();
-
-	return c.json(result.ok({ list: results, total: results.length }));
-});
-
-app.get('/whatsapp/messages/:conversationId', async (c) => {
-	const userId = userContext.getUserId(c);
-	const conversationId = c.req.param('conversationId');
-	const { page = 1, pageSize = 50 } = c.req.query();
-
-	// Page from the newest message backwards, then return oldest-first for display.
-	const sql = `SELECT * FROM whatsapp_messages WHERE conversation_id = ? AND user_id = ? AND is_del = 0 ORDER BY create_time DESC LIMIT ? OFFSET ?`;
-	const { results } = await c.env.db.prepare(sql)
-		.bind(conversationId, userId, Number(pageSize), (Number(page) - 1) * Number(pageSize)).all();
-	const list = (results || []).slice().reverse();
-
-	const countRow = await c.env.db.prepare(
-		`SELECT COUNT(*) as cnt FROM whatsapp_messages WHERE conversation_id = ? AND user_id = ? AND is_del = 0`
-	).bind(conversationId, userId).first();
-
-	return c.json(result.ok({ list, total: countRow?.cnt ?? 0 }));
-});
-
-app.post('/whatsapp/suggest', async (c) => {
-	const userId = userContext.getUserId(c);
-	const body = await c.req.json();
-	const { conversation_id, suggestion } = body;
-
-	const { meta } = await c.env.db.prepare(
-		`INSERT INTO whatsapp_messages (user_id, conversation_id, direction, body, ai_suggested, human_approved, create_time) VALUES (?, ?, 'outbound', ?, 1, 0, CURRENT_TIMESTAMP)`
-	).bind(userId, conversation_id ?? 0, suggestion ?? '').run();
-
-	return c.json(result.ok({ id: meta.last_row_id, ai_suggested: true, human_approved: false }));
-});
-
-app.post('/whatsapp/send', async (c) => {
-	const userId = userContext.getUserId(c);
-	const body = await c.req.json();
-	const { conversation_id, message, human_approved } = body;
-
-	// HARD SAFETY GATE: AI-suggested messages must never auto-send.
-	if (human_approved !== true) {
-		return c.json(result.fail('Outgoing WhatsApp messages require explicit human approval (human_approved=true).', 403), 403);
-	}
-
-	const { meta } = await c.env.db.prepare(
-		`INSERT INTO whatsapp_messages (user_id, conversation_id, direction, body, ai_suggested, human_approved, sent_at, create_time) VALUES (?, ?, 'outbound', ?, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
-	).bind(userId, conversation_id ?? 0, message ?? '').run();
-
-	await c.env.db.prepare(
-		`UPDATE whatsapp_conversations SET last_message = ?, last_message_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?`
-	).bind(message ?? '', conversation_id ?? 0, userId).run();
-
-	return c.json(result.ok({ id: meta.last_row_id, sent: true, human_approved: true }));
-});
+app.get('/whatsapp/status',c=>c.json(result.ok(whatsappStatus(c.env,c.req.url))));
+app.get('/whatsapp/conversations',async c=>{const page=Math.max(1,Number(c.req.query('page')||1));const pageSize=Math.min(100,Math.max(1,Number(c.req.query('pageSize')||50)));const count=await c.env.db.prepare(`SELECT COUNT(*) AS cnt FROM whatsapp_conversations WHERE is_del = 0`).first();const rows=await c.env.db.prepare(`SELECT * FROM whatsapp_conversations WHERE is_del = 0 ORDER BY last_message_at DESC,id DESC LIMIT ? OFFSET ?`).bind(pageSize,(page-1)*pageSize).all();return c.json(result.ok({list:rows.results||[],total:count?.cnt||0}))});
+app.get('/whatsapp/messages/:conversationId',async c=>{const id=Number(c.req.param('conversationId'));const conversation=await c.env.db.prepare(`SELECT * FROM whatsapp_conversations WHERE id = ? AND is_del = 0`).bind(id).first();if(!conversation)throw new BizError('Conversation not found.',404);const rows=await c.env.db.prepare(`SELECT * FROM whatsapp_messages WHERE conversation_id = ? AND is_del = 0 ORDER BY create_time ASC,id ASC`).bind(id).all();await c.env.db.prepare(`UPDATE whatsapp_conversations SET unread_count = 0,update_time=CURRENT_TIMESTAMP WHERE id = ?`).bind(id).run();return c.json(result.ok({conversation,list:rows.results||[]}))});
+app.post('/whatsapp/send',async c=>{const actorId=userContext.getUserId(c);const body=await c.req.json().catch(()=>({}));if(body.human_approved!==true)throw new BizError('Review the message and confirm before sending.',403);const conversation=await c.env.db.prepare(`SELECT * FROM whatsapp_conversations WHERE id = ? AND is_del = 0`).bind(Number(body.conversation_id)).first();if(!conversation)throw new BizError('Conversation not found.',404);const sent=await sendWhatsAppText(c.env,conversation.external_contact_id||conversation.contact_phone,body.message);const created=await c.env.db.prepare(`INSERT INTO whatsapp_messages (user_id,conversation_id,direction,body,message_type,meta_message_id,delivery_status,human_approved,sent_at,create_time) VALUES (?,?,'outbound',?,'text',?,'accepted',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`).bind(actorId,conversation.id,String(body.message).trim(),sent.metaMessageId).run();await c.env.db.prepare(`UPDATE whatsapp_conversations SET last_message=?,last_message_at=CURRENT_TIMESTAMP,update_time=CURRENT_TIMESTAMP WHERE id=?`).bind(String(body.message).trim(),conversation.id).run();return c.json(result.ok({id:created.meta.last_row_id,metaMessageId:sent.metaMessageId,sent:true}))});
