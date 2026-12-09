@@ -456,6 +456,12 @@ export function pathToResourcePerm(path, permKeys, suffix) {
 		return permKeys.includes(`calendar:${suffix}`) || permKeys.includes('*');
 	}
 
+	if (resource === 'documents') {
+		return permKeys.includes(`documents:${suffix}`)
+			|| permKeys.includes('documents:manage')
+			|| permKeys.includes('*');
+	}
+
 	if (resource === 'notifications') {
 		// Reading and marking read require only read access; there is no edit perm.
 		if (/^\/notifications\/(\d+\/read|read-all)$/.test(path)) return permKeys.includes('notifications:query') || permKeys.includes('*');

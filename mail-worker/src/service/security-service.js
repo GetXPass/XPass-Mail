@@ -126,26 +126,56 @@ const securityService = {
 	// ---------------------------------------------------------------------
 
 	async beginEnrolment(c, userId, email) {
-		const existing = await this.mfaSecret(c, userId);
-		if (existing) {
-			// Re-enrolment must be deliberate: a fresh secret invalidates the
-			// member's current authenticator. The caller shows the new secret
-			// and requires a code before the old one stops working.
+		const selectState = () => c.env.db.prepare(
+			`SELECT mfa_enabled, mfa_secret_enc FROM user WHERE user_id = ?`
+		).bind(userId).first();
+		const enrollmentDetails = secret => ({
+			secret,
+			manualKey: formatSecretForManualEntry(secret),
+			otpauthUri: buildOtpAuthUri(secret, email)
+		});
+
+		let row = await selectState();
+		if (!row) {
+			throw new BizError(t('authExpired'), 401);
+		}
+		if (Number(row.mfa_enabled) === 1) {
 			throw new BizError('An authenticator is already enrolled. Remove it before enrolling a new one.', 409);
 		}
 
+		if (row.mfa_secret_enc) {
+			const pending = await this.decrypt(c, row.mfa_secret_enc);
+			if (pending) {
+				return enrollmentDetails(pending);
+			}
+		}
+
 		const secret = generateSecret(20);
-		const uri = buildOtpAuthUri(secret, email);
+		const encrypted = await this.encrypt(c, secret);
+		const updated = await c.env.db.prepare(`
+			UPDATE user SET mfa_secret_enc = ?
+			WHERE user_id = ? AND COALESCE(mfa_enabled, 0) = 0
+				AND mfa_secret_enc IS ?
+		`).bind(encrypted, userId, row.mfa_secret_enc ?? null).run();
 
-		await orm(c).update(user).set({
-			mfaSecretEnc: await this.encrypt(c, secret)
-		}).where(eq(user.userId, userId)).run();
+		if (updated?.meta?.changes) {
+			return enrollmentDetails(secret);
+		}
 
-		return {
-			secret,
-			manualKey: formatSecretForManualEntry(secret),
-			otpauthUri: uri
-		};
+		// If another setup request won the write, return its pending secret.
+		// A refresh or retry must not strand the member with an unrecoverable
+		// authenticator that was stored before the response was interrupted.
+		row = await selectState();
+		if (Number(row?.mfa_enabled) === 1) {
+			throw new BizError('An authenticator is already enrolled. Remove it before enrolling a new one.', 409);
+		}
+		const pending = row?.mfa_secret_enc
+			? await this.decrypt(c, row.mfa_secret_enc)
+			: null;
+		if (!pending) {
+			throw new BizError('Authenticator setup could not be recovered. Retry setup.', 409);
+		}
+		return enrollmentDetails(pending);
 	},
 
 	async confirmEnrolment(c, userId, params) {
@@ -448,12 +478,12 @@ const securityService = {
 	// ---------------------------------------------------------------------
 
 	async adminResetPassword(c, targetUserId, params) {
-		const tempPassword = params.password || null;
-		if (tempPassword && (tempPassword.length < 10 || tempPassword.length > 200)) {
+		const cryptoUtils = (await import('../utils/crypto-utils')).default;
+		const issuedPassword = params.password || cryptoUtils.genRandomPwd(16);
+		if (issuedPassword.length < 10 || issuedPassword.length > 200) {
 			throw new BizError('A temporary password must be between 10 and 200 characters.');
 		}
-		const cryptoUtils = (await import('../utils/crypto-utils')).default;
-		const { salt, hash } = await cryptoUtils.hashPassword(tempPassword || (await cryptoUtils.genRandomPwd(16)));
+		const { salt, hash } = await cryptoUtils.hashPassword(issuedPassword);
 		await orm(c).update(user).set({
 			password: hash,
 			salt,
@@ -469,7 +499,7 @@ const securityService = {
 			outcome: 'success',
 			detail: 'Password reset by administrator'
 		});
-		return tempPassword;
+		return issuedPassword;
 	},
 
 	async adminResetMfa(c, targetUserId, params) {

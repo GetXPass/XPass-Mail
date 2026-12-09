@@ -109,8 +109,8 @@
           </el-table-column>
           <el-table-column label="Actions" fixed="right" min-width="140">
             <template #default="scope">
-              <el-button v-perm="'contacts:edit'" type="text" size="small" icon="edit" @click="openContact(scope.row)" />
-              <el-button v-perm="'contacts:delete'" type="text" size="small" icon="delete" @click="deleteContact(scope.row)" />
+              <el-button v-perm="'contacts:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.name}`" :title="`${$t('crmEdit')}: ${scope.row.name}`" @click="openContact(scope.row)" />
+              <el-button v-perm="'contacts:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.name}`" :title="`${$t('crmDelete')}: ${scope.row.name}`" @click="deleteContact(scope.row)" />
             </template>
           </el-table-column>
         </el-table>

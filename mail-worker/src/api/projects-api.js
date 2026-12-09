@@ -28,11 +28,14 @@ app.get('/projects', async (c) => {
 app.post('/projects', async (c) => {
 	const userId = userContext.getUserId(c);
 	const body = await c.req.json();
-	const { name, description, status, priority, due_date, owner_id } = body;
+	const name = typeof body.name === 'string' ? body.name.trim() : '';
+	if (!name) return c.json(result.fail('Project name is required', 400), 400);
+	if (name.length > 120) return c.json(result.fail('Project name must be 120 characters or fewer', 400), 400);
+	const { description, status, priority, due_date, owner_id } = body;
 
 	const { meta } = await c.env.db.prepare(
 		`INSERT INTO projects (user_id, name, description, status, priority, due_date, owner_id, create_time, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
-	).bind(userId, name ?? '', description ?? '', status ?? 'active', priority ?? 'normal', due_date ?? null, owner_id ?? null).run();
+	).bind(userId, name, description ?? '', status ?? 'active', priority ?? 'normal', due_date || null, owner_id ?? null).run();
 
 	return c.json(result.ok({ id: meta.last_row_id }));
 });
@@ -41,11 +44,20 @@ app.put('/projects/:id', async (c) => {
 	const userId = userContext.getUserId(c);
 	const id = c.req.param('id');
 	const body = await c.req.json();
-	const { name, description, status, priority, due_date, owner_id } = body;
+	const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
+	const name = typeof body.name === 'string' ? body.name.trim() : body.name;
+	if (hasName && (typeof name !== 'string' || !name)) {
+		return c.json(result.fail('Project name is required', 400), 400);
+	}
+	if (typeof name === 'string' && name.length > 120) {
+		return c.json(result.fail('Project name must be 120 characters or fewer', 400), 400);
+	}
+	const { description, status, priority, due_date, owner_id } = body;
+	const hasDueDate = Object.prototype.hasOwnProperty.call(body, 'due_date');
 
 	await c.env.db.prepare(
-		`UPDATE projects SET name = COALESCE(?, name), description = COALESCE(?, description), status = COALESCE(?, status), priority = COALESCE(?, priority), due_date = COALESCE(?, due_date), owner_id = COALESCE(?, owner_id), update_time = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND is_del = 0`
-	).bind(name ?? null, description ?? null, status ?? null, priority ?? null, due_date ?? null, owner_id ?? null, id, userId).run();
+		`UPDATE projects SET name = COALESCE(?, name), description = COALESCE(?, description), status = COALESCE(?, status), priority = COALESCE(?, priority), due_date = CASE WHEN ? = 1 THEN ? ELSE due_date END, owner_id = COALESCE(?, owner_id), update_time = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ? AND is_del = 0`
+	).bind(name ?? null, description ?? null, status ?? null, priority ?? null, hasDueDate ? 1 : 0, due_date || null, owner_id ?? null, id, userId).run();
 
 	return c.json(result.ok());
 });

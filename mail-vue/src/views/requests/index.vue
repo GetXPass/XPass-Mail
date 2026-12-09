@@ -25,7 +25,7 @@
       </el-tabs>
 
       <div class="filter-bar">
-        <el-select v-model="type" placeholder="Type" clearable style="width: 150px" @change="loadList">
+        <el-select v-model="type" placeholder="Request type" clearable style="width: 150px" @change="loadList">
           <el-option v-for="option in TYPE_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
         </el-select>
         <el-input
@@ -36,12 +36,12 @@
           @keyup.enter="loadList"
           @clear="loadList"
         />
-        <el-select v-model="kind" :placeholder="$t('kind')" clearable style="width: 130px" @change="loadList">
-          <el-option :label="$t('kindAction')" value="action" />
-          <el-option :label="$t('kindApproval')" value="approval" />
+        <el-select v-model="kind" placeholder="Workflow" clearable style="width: 130px" @change="loadList">
+          <el-option label="Action request" value="action" />
+          <el-option label="Approval request" value="approval" />
         </el-select>
         <el-select v-model="status" :placeholder="$t('status')" clearable style="width: 170px" @change="loadList">
-          <el-option v-for="s in statusOptions" :key="s" :label="s" :value="s" />
+          <el-option v-for="s in statusOptions" :key="s" :label="statusLabel(s)" :value="s" />
         </el-select>
         <el-checkbox v-model="overdue" @change="loadList">{{ $t('overdueOnly') }}</el-checkbox>
       </div>
@@ -49,14 +49,14 @@
       <el-card class="module-card">
         <el-table v-if="rows.length" :data="rows" style="width: 100%">
           <el-table-column prop="title" :label="$t('requestTitle')" min-width="200" />
-          <el-table-column label="Type" min-width="120">
+          <el-table-column label="Request type" min-width="120">
             <template #default="s">{{ typeLabel(s.row) }}</template>
           </el-table-column>
-          <el-table-column :label="$t('counterpart')" min-width="120">
+          <el-table-column label="From / to" min-width="120">
             <template #default="s">{{ userName(s.row.sender_id) }} → {{ userName(s.row.recipient_id) }}</template>
           </el-table-column>
           <el-table-column :label="$t('priority')" min-width="100">
-            <template #default="s"><el-tag size="small" :type="priorityType(s.row.priority)">{{ s.row.priority }}</el-tag></template>
+            <template #default="s">            <el-tag size="small" :type="priorityType(s.row.priority)">{{ priorityLabel(s.row.priority) }}</el-tag></template>
           </el-table-column>
           <el-table-column :label="$t('status')" min-width="140">
             <template #default="s"><el-tag size="small" :type="statusType(s.row.status)">{{ statusLabel(s.row.status) }}</el-tag></template>
@@ -80,7 +80,7 @@
         <div v-if="detail" class="request-detail">
           <div class="request-detail-meta">
             <el-tag size="small" effect="plain">{{ typeLabel(detail) }}</el-tag>
-            <el-tag size="small" :type="priorityType(detail.priority)">{{ detail.priority }} priority</el-tag>
+            <el-tag size="small" :type="priorityType(detail.priority)">{{ priorityLabel(detail.priority) }} priority</el-tag>
             <el-tag size="small" :type="statusType(detail.status)">{{ statusLabel(detail.status) }}</el-tag>
           </div>
           <div class="request-detail-grid">
@@ -105,18 +105,27 @@
               <p>{{ actionGuidance(detail) }}</p>
             </div>
             <div class="request-decision-actions">
-              <template v-if="canTakeRequestAction(detail)">
-                <el-button v-if="actionAvailable(detail, 'accept')" type="primary" @click="act(detail, 'accept')">Accept request</el-button>
-                <el-button v-if="actionAvailable(detail, 'start')" type="primary" @click="act(detail, 'start')">Working on it</el-button>
-                <el-button v-if="actionAvailable(detail, 'complete')" type="primary" @click="act(detail, 'complete')">Mark complete</el-button>
-                <el-button v-if="actionAvailable(detail, 'approve')" type="primary" @click="act(detail, 'approve')">Approve</el-button>
-                <el-button v-if="actionAvailable(detail, 'clarify')" @click="clarify(detail)">Ask a question</el-button>
-                <el-button v-if="actionAvailable(detail, 'request-changes')" @click="actWithReason(detail, 'request-changes')">Request changes</el-button>
-                <el-button v-if="actionAvailable(detail, 'decline')" type="danger" plain @click="decline(detail)">Decline</el-button>
-                <el-button v-if="actionAvailable(detail, 'reject')" type="danger" plain @click="actWithReason(detail, 'reject')">Reject</el-button>
-              </template>
-              <el-button v-if="canCommitRequest(detail)" type="primary" @click="openCommit(detail)">Commit to budget</el-button>
-              <el-button v-if="canCancelRequest(detail)" plain @click="act(detail, 'cancel')">Cancel request</el-button>
+              <el-button
+                v-if="primaryAction(detail)"
+                type="primary"
+                @click="runRequestAction(detail, primaryAction(detail).command)"
+              >{{ primaryAction(detail).label }}</el-button>
+              <el-dropdown
+                v-if="secondaryActions(detail).length"
+                trigger="click"
+                @command="command => runRequestAction(detail, command)"
+              >
+                <el-button aria-label="More request actions" title="More request actions">More actions</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      v-for="action in secondaryActions(detail)"
+                      :key="action.command"
+                      :command="action.command"
+                    >{{ action.label }}</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </section>
           <div class="timeline-title">{{ $t('history') }}</div>
@@ -167,7 +176,7 @@
           <div class="request-form-grid request-form-grid--three">
           <el-form-item :label="$t('priority')">
             <el-select v-model="form.priority" style="width: 100%">
-              <el-option v-for="p in PRIORITIES" :key="p" :label="p" :value="p" />
+              <el-option v-for="p in PRIORITIES" :key="p" :label="priorityLabel(p)" :value="p" />
             </el-select>
           </el-form-item>
           <el-form-item label="Due date"><el-date-picker v-model="form.due_date" type="datetime" placeholder="No deadline" style="width: 100%" /></el-form-item>
@@ -403,6 +412,7 @@ function statusLabel(s) {
   })[s] || String(s || '').replace(/_/g, ' ')
 }
 function priorityType(p) { return ({ critical: 'danger', high: 'warning' })[p] || 'info' }
+function priorityLabel(p) { return ({ critical: 'Critical', high: 'High', normal: 'Normal', low: 'Low' })[p] || String(p || 'Normal').replace(/_/g, ' ') }
 function teamName(id) { return teams.value.find(team => Number(team.team_id) === Number(id))?.name || 'Not assigned' }
 function attachmentLinks(row) {
   try {
@@ -426,6 +436,34 @@ function actionAvailable(row, action) {
 function canTakeRequestAction(row) { return canActRequests.value && isRecipient(row) && (openAction(row.status) || row.status === 'pending_approval') }
 function canCancelRequest(row) { return isSender(row) && canCancel(row.status) }
 function canCommitRequest(row) { return row?.category === 'finance' && row.status === 'approved' && hasPerm('finance.budgets:create') }
+function primaryAction(row) {
+  const primary = [
+    { command: 'accept', label: 'Accept request' },
+    { command: 'start', label: 'Working on it' },
+    { command: 'complete', label: 'Mark complete' },
+    { command: 'approve', label: 'Approve' }
+  ].find(action => actionAvailable(row, action.command))
+  if (primary) return primary
+  if (canCommitRequest(row)) return { command: 'commit', label: 'Commit to budget' }
+  return null
+}
+function secondaryActions(row) {
+  const actions = [
+    { command: 'clarify', label: 'Ask a question' },
+    { command: 'request-changes', label: 'Request changes' },
+    { command: 'decline', label: 'Decline' },
+    { command: 'reject', label: 'Reject' }
+  ].filter(action => actionAvailable(row, action.command))
+  if (canCancelRequest(row)) actions.push({ command: 'cancel', label: 'Cancel request' })
+  return actions
+}
+function runRequestAction(row, command) {
+  if (command === 'clarify') return clarify(row)
+  if (command === 'decline') return decline(row)
+  if (command === 'request-changes' || command === 'reject') return actWithReason(row, command)
+  if (command === 'commit') return openCommit(row)
+  return act(row, command)
+}
 function nextStepTitle(row) {
   if (row.kind === 'approval') return 'Review and decide'
   if (row.status === 'pending' || row.status === 'needs_clarification') return 'Accept this request to take ownership'

@@ -108,6 +108,14 @@ const permService = {
 			}
 		}
 
+		// A document manager can reach every document operation and the module
+		// shell; keep the individual controls consistent with the server gate.
+		if (keys.has('documents:manage')) {
+			for (const key of ['documents:query', 'documents:add', 'documents:edit', 'documents:delete']) {
+				keys.add(key);
+			}
+		}
+
 		const resolved = [...keys];
 		c.set?.('permissionKeys', { userId, keys: resolved });
 		return [...resolved];

@@ -462,7 +462,11 @@ async function submitMember() {
     ElMessage({ message: 'Work email is required.', type: 'warning', plain: true })
     return
   }
-  if (settingStore.domainList.length && !settingStore.domainList.includes(email.split('@')[1] || '')) {
+  const emailDomain = email.split('@').pop()?.toLowerCase() || ''
+  const allowedDomains = settingStore.domainList.map(domain =>
+    String(domain || '').trim().replace(/^@/, '').toLowerCase()
+  )
+  if (allowedDomains.length && !allowedDomains.includes(emailDomain)) {
     ElMessage({ message: 'That email domain is not one of the company domains.', type: 'error', plain: true })
     return
   }

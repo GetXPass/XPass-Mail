@@ -51,7 +51,9 @@
               <div class="address-actions">
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showCc" @click.stop="openCc">CC</button>
                 <button type="button" class="address-toggle" v-if="form.manyType !== 'divide' && !showBcc" @click.stop="openBcc">BCC</button>
-                <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('receive')" />
+                <button type="button" class="add-contact" aria-label="Add recipient from contacts" title="Add from contacts" @click.stop="openContacts('receive')">
+                  <Icon icon="fa7-solid:user-plus" width="20" height="20" />
+                </button>
               </div>
             </template>
           </el-input-tag>
@@ -67,7 +69,9 @@
               </el-select>
             </template>
             <template #suffix>
-              <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('cc')" />
+              <button type="button" class="add-contact" aria-label="Add CC from contacts" title="Add from contacts" @click.stop="openContacts('cc')">
+                <Icon icon="fa7-solid:user-plus" width="20" height="20" />
+              </button>
             </template>
           </el-input-tag>
           <el-input-tag v-if="form.manyType !== 'divide' && showBcc" ref="bccInputRef" tag-type="primary" size="default"
@@ -82,7 +86,9 @@
               </el-select>
             </template>
             <template #suffix>
-              <Icon icon="fa7-solid:user-plus" width="20" height="20" class="add-contact" @click.stop="openContacts('bcc')" />
+              <button type="button" class="add-contact" aria-label="Add BCC from contacts" title="Add from contacts" @click.stop="openContacts('bcc')">
+                <Icon icon="fa7-solid:user-plus" width="20" height="20" />
+              </button>
             </template>
           </el-input-tag>
         </div>
@@ -120,20 +126,23 @@
         </div>
         <tinyEditor :def-value="defValue" ref="editor" @change="change" @focus="focusChange" />
         <div class="button-item">
-          <div class="att-add" @click="chooseFile">
+          <button type="button" class="att-add" aria-label="Attach a file from your device" title="Attach a file" @click="chooseFile">
             <Icon icon="iconamoon:attachment-fill" width="24" height="24"/>
-          </div>
-          <div class="att-clear" @click="clearContent">
+          </button>
+          <el-button v-perm="'documents:query'" plain @click="openDocumentPicker">Attach from XPass Documents</el-button>
+          <button type="button" class="att-clear" aria-label="Clear message content" title="Clear content" @click="clearContent">
             <Icon icon="icon-park-outline:clear-format" width="24" height="24 "/>
-          </div>
+          </button>
           <el-button plain @click="saveCurrentAsTemplate">Save as template</el-button>
           <div class="att-list">
             <div class="att-item" v-for="(item,index) in form.attachments" :key="index">
               <Icon v-bind="getIconByName(item.filename)"/>
               <span class="att-filename">{{ item.filename }}</span>
               <span class="att-size">{{ formatBytes(item.size) }}</span>
-              <Icon style="cursor: pointer;" icon="material-symbols-light:close-rounded" @click="delAtt(index)"
-                    width="22" height="22"/>
+              <el-tag v-if="item.documentId" size="small" effect="plain">XPass Documents</el-tag>
+              <button type="button" class="remove-attachment" :aria-label="`Remove ${item.filename}`" :title="`Remove ${item.filename}`" @click="delAtt(index)">
+                <Icon icon="material-symbols-light:close-rounded" width="22" height="22"/>
+              </button>
             </div>
           </div>
           <span v-if="draftStatus" class="draft-status" role="status">{{ draftStatus }}</span>
@@ -176,6 +185,27 @@
         <el-button type="primary" @click="chooseContact">{{t('selectContacts')}}</el-button>
       </div>
     </el-dialog>
+    <el-dialog v-model="showDocumentPicker" title="Attach from XPass Documents" width="min(680px, calc(100vw - 28px))">
+      <el-input v-model="documentSearch" clearable placeholder="Search documents" class="document-picker-search" />
+      <el-table
+        ref="documentTable"
+        :data="filteredDocumentRows"
+        row-key="id"
+        max-height="420"
+        @selection-change="selectedDocumentRows = $event"
+      >
+        <el-table-column type="selection" width="42" />
+        <el-table-column prop="name" label="File" min-width="180" show-overflow-tooltip />
+        <el-table-column prop="owner_name" label="Owner" min-width="120" />
+        <el-table-column prop="content_type" label="Type" min-width="120" />
+      </el-table>
+      <template #footer>
+        <el-button @click="showDocumentPicker = false">{{ $t('cancel') }}</el-button>
+        <el-button type="primary" :disabled="!selectedDocumentRows.length" @click="attachSelectedDocuments">
+          Attach selected
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
@@ -204,6 +234,7 @@ import {ElMessageBox} from "element-plus";
 import {ElMessage} from "element-plus";
 import {mailboxTemplates, mailboxTemplateSave} from "@/request/mailbox.js";
 import {sanitizeSignatureHtml} from "@/utils/email-html.js";
+import {documentsList} from "@/request/documents.js";
 
 defineExpose({
   open,
@@ -231,6 +262,16 @@ const draftStatus = ref('')
 let draftSaveTimer = null
 let draftStatusTimer = null
 const showContacts = ref(false)
+const showDocumentPicker = ref(false)
+const documentSearch = ref('')
+const documentRows = ref([])
+const selectedDocumentRows = ref([])
+const filteredDocumentRows = computed(() => {
+  const query = documentSearch.value.trim().toLowerCase()
+  return query
+    ? documentRows.value.filter(row => `${row.name} ${row.owner_name || ''}`.toLowerCase().includes(query))
+    : documentRows.value
+})
 const contactTarget = ref('receive')
 const templates = ref([])
 const selectedTemplateId = ref(null)
@@ -689,6 +730,35 @@ function chooseFile() {
     }
 
   }
+}
+
+async function openDocumentPicker() {
+  documentSearch.value = ''
+  selectedDocumentRows.value = []
+  try {
+    const response = await documentsList({scope: 'all'})
+    documentRows.value = response.list || []
+    showDocumentPicker.value = true
+  } catch (error) {
+    ElMessage({message: error.message || 'Could not load accessible documents.', type: 'error', plain: true})
+  }
+}
+
+function attachSelectedDocuments() {
+  const attachedIds = new Set(
+    form.attachments.filter(item => item.documentId).map(item => Number(item.documentId))
+  )
+  for (const row of selectedDocumentRows.value) {
+    if (attachedIds.has(Number(row.id))) continue
+    form.attachments.push({
+      documentId: Number(row.id),
+      filename: row.name,
+      size: Number(row.size_bytes) || 0,
+      contentType: row.content_type || 'application/octet-stream'
+    })
+  }
+  showDocumentPicker.value = false
+  selectedDocumentRows.value = []
 }
 
 async function sendEmail() {
@@ -1327,12 +1397,46 @@ function close() {
     white-space: nowrap;
   }
         .att-add {
+          background: transparent;
+          border: 0;
+          color: inherit;
+          min-width: 36px;
+          min-height: 36px;
+          border-radius: 6px;
           cursor: pointer;
         }
 
         .att-clear {
+          background: transparent;
+          border: 0;
+          color: inherit;
+          min-width: 36px;
+          min-height: 36px;
+          border-radius: 6px;
           cursor: pointer;
           margin-left: 10px;
+        }
+
+        .att-add:hover, .att-clear:hover, .add-contact:hover, .remove-attachment:hover {
+          background: var(--hq-hover);
+        }
+
+        .att-add:focus-visible, .att-clear:focus-visible, .add-contact:focus-visible, .remove-attachment:focus-visible {
+          outline: 2px solid var(--hq-accent);
+          outline-offset: 2px;
+        }
+
+        .remove-attachment {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          background: transparent;
+          border: 0;
+          color: inherit;
+          min-width: 32px;
+          min-height: 32px;
+          border-radius: 6px;
+          cursor: pointer;
         }
 
         .att-list {
@@ -1395,7 +1499,12 @@ function close() {
 }
 
 .add-contact {
-  color: var(--regular-text-color)
+  color: var(--regular-text-color);
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
 }
 
 .write-select {

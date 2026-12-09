@@ -64,8 +64,8 @@
           <el-table-column label="Actions" fixed="right" min-width="160">
             <template #default="scope">
               <el-button type="text" size="small" @click="openOrganization(scope.row)">Open</el-button>
-              <el-button v-perm="'organizations:edit'" type="text" size="small" icon="edit" @click="editOrg(scope.row)" />
-              <el-button v-perm="'organizations:delete'" type="text" size="small" icon="delete" @click="deleteOrg(scope.row)" />
+              <el-button v-perm="'organizations:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.name}`" :title="`${$t('crmEdit')}: ${scope.row.name}`" @click="editOrg(scope.row)" />
+              <el-button v-perm="'organizations:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.name}`" :title="`${$t('crmDelete')}: ${scope.row.name}`" @click="deleteOrg(scope.row)" />
             </template>
           </el-table-column>
         </el-table>
