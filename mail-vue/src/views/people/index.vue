@@ -283,10 +283,12 @@ import HqAvatar from '@/components/hq-avatar/index.vue'
 import MemberAccess from '@/components/member-access/index.vue'
 import MemberSecurity from '@/components/member-security/index.vue'
 import { useSettingStore } from '@/store/setting.js'
+import { useUserStore } from '@/store/user.js'
 import router from '@/router/index.js'
 import { hasPerm } from '@/perm/perm.js'
 
 const settingStore = useSettingStore()
+const userStore = useUserStore()
 
 const activeTab = ref('members')
 const members = ref([])
@@ -466,6 +468,8 @@ async function submitMember() {
   const allowedDomains = settingStore.domainList.map(domain =>
     String(domain || '').trim().replace(/^@/, '').toLowerCase()
   )
+  const actorDomain = String(userStore.user?.email || '').split('@').pop()?.trim().toLowerCase() || ''
+  if (actorDomain) allowedDomains.push(actorDomain)
   if (allowedDomains.length && !allowedDomains.includes(emailDomain)) {
     ElMessage({ message: 'That email domain is not one of the company domains.', type: 'error', plain: true })
     return

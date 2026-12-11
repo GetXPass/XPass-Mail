@@ -11,6 +11,8 @@ import orm from '../entity/orm';
 import user from '../entity/user';
 import { eq } from 'drizzle-orm';
 import dayjs from 'dayjs';
+import settingService from '../service/setting-service';
+import emailUtils from '../utils/email-utils';
 
 // ---------------------------------------------------------------------------
 // XPass Team directory
@@ -99,6 +101,20 @@ app.post('/team/member', async (c) => {
 	const email = String(body.email || '').trim().toLowerCase();
 	if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
 		throw new BizError('Enter a valid work email address.');
+	}
+
+	// The configured domain list is authoritative, but a production rollout can
+	// briefly carry an older list while the administrator is already using the
+	// real company domain. Keep account creation usable for that authenticated
+	// company domain without opening it to arbitrary external addresses.
+	const configured = await settingService.query(c);
+	const actorRow = await c.env.db.prepare(`SELECT email FROM user WHERE user_id = ? AND COALESCE(is_del, 0) = 0`).bind(actor).first();
+	const actorDomain = actorRow?.email ? emailUtils.getDomain(actorRow.email).toLowerCase() : '';
+	const requestedDomain = emailUtils.getDomain(email).toLowerCase();
+	const allowedDomains = new Set((configured.domainList || []).map(domain => String(domain).replace(/^@/, '').toLowerCase()).filter(Boolean));
+	if (actorDomain) allowedDomains.add(actorDomain);
+	if (!allowedDomains.has(requestedDomain)) {
+		throw new BizError('That email domain is not one of the company domains.');
 	}
 
 	const existing = await userService.selectByEmailIncludeDel(c, email);
