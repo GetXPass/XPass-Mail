@@ -126,14 +126,16 @@
         </div>
         <tinyEditor :def-value="defValue" ref="editor" @change="change" @focus="focusChange" />
         <div class="button-item">
-          <button type="button" class="att-add" aria-label="Attach a file from your device" title="Attach a file" @click="chooseFile">
-            <Icon icon="iconamoon:attachment-fill" width="24" height="24"/>
-          </button>
-          <el-button v-perm="'documents:query'" plain @click="openDocumentPicker">Attach from XPass Documents</el-button>
-          <button type="button" class="att-clear" aria-label="Clear message content" title="Clear content" @click="clearContent">
-            <Icon icon="icon-park-outline:clear-format" width="24" height="24 "/>
-          </button>
-          <el-button plain @click="saveCurrentAsTemplate">Save as template</el-button>
+          <div class="footer-tools">
+            <button type="button" class="att-add" aria-label="Attach a file from your device" title="Attach a file" @click="chooseFile">
+              <Icon icon="iconamoon:attachment-fill" width="22" height="22"/>
+            </button>
+            <el-button v-perm="'documents:query'" plain @click="openDocumentPicker">Documents</el-button>
+            <button type="button" class="att-clear" aria-label="Clear message content" title="Clear content" @click="clearContent">
+              <Icon icon="icon-park-outline:clear-format" width="22" height="22 "/>
+            </button>
+            <el-button plain @click="saveCurrentAsTemplate">Template</el-button>
+          </div>
           <div class="att-list">
             <div class="att-item" v-for="(item,index) in form.attachments" :key="index">
               <Icon v-bind="getIconByName(item.filename)"/>
@@ -145,15 +147,14 @@
               </button>
             </div>
           </div>
-          <span v-if="draftStatus" class="draft-status" role="status">{{ draftStatus }}</span>
-          <div>
-            <el-dropdown split-button type="primary" trigger="click" @click="sendEmail" @command="selectSendMode">
+          <div class="send-actions">
+            <span v-if="draftStatus" class="draft-status" role="status">{{ draftStatus }}</span>
+            <el-dropdown split-button type="primary" trigger="click" @click="editingScheduleId ? openScheduleDialog() : sendEmail()" @command="selectSendMode">
               {{ sendButtonLabel }}
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="together">
-                    {{ togetherSendLabel }}
-                  </el-dropdown-item>
+                  <el-dropdown-item command="schedule">Schedule send…</el-dropdown-item>
+                  <el-dropdown-item command="together" divided>{{ togetherSendLabel }}</el-dropdown-item>
                   <el-dropdown-item command="divide">
                     {{ separateSendLabel }}
                   </el-dropdown-item>
@@ -206,6 +207,28 @@
         </el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="scheduleDialogVisible" title="Schedule send" width="min(480px, calc(100vw - 28px))" :close-on-click-modal="false">
+      <div class="schedule-copy">
+        <strong>Choose when this email should leave XPass HQ.</strong>
+        <span>You can cancel or change it before it sends.</span>
+      </div>
+      <div class="schedule-shortcuts">
+        <el-button @click="setScheduleShortcut('later')">Later today</el-button>
+        <el-button @click="setScheduleShortcut('tomorrow')">Tomorrow morning</el-button>
+      </div>
+      <el-form label-position="top">
+        <el-form-item label="Date and time">
+          <el-date-picker v-model="scheduleAt" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" :disabled-date="disablePastScheduleDates" style="width:100%" />
+        </el-form-item>
+        <el-form-item label="Timezone">
+          <el-input model-value="Africa/Nairobi (EAT)" disabled />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="scheduleSaving" @click="scheduleDialogVisible = false">Cancel</el-button>
+        <el-button type="primary" :loading="scheduleSaving" @click="scheduleMessage">Schedule email</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 <script setup>
@@ -213,7 +236,7 @@ import tinyEditor from '@/components/tiny-editor/index.vue'
 import {h, nextTick, onMounted, onUnmounted, reactive, ref, toRaw, computed, watch} from "vue";
 import {Icon} from "@iconify/vue";
 import {useUserStore} from "@/store/user.js";
-import {emailSend} from "@/request/email.js";
+import {emailSend, emailScheduleCreate, emailScheduleUpdate} from "@/request/email.js";
 import {isEmail} from "@/utils/verify-utils.js";
 import {useAccountStore} from "@/store/account.js";
 import {useMailboxStore} from "@/store/mailbox.js";
@@ -240,7 +263,8 @@ defineExpose({
   open,
   openReply,
   openForward,
-  openDraft
+  openDraft,
+  openScheduled
 })
 
 const {t} = useI18n()
@@ -266,6 +290,11 @@ const showDocumentPicker = ref(false)
 const documentSearch = ref('')
 const documentRows = ref([])
 const selectedDocumentRows = ref([])
+const scheduleDialogVisible = ref(false)
+const scheduleSaving = ref(false)
+const scheduleAt = ref('')
+const scheduledPayload = ref(null)
+const editingScheduleId = ref(null)
 const filteredDocumentRows = computed(() => {
   const query = documentSearch.value.trim().toLowerCase()
   return query
@@ -326,6 +355,7 @@ const separateSendLabel = computed(() => {
   return t('separateSend')
 })
 const sendButtonLabel = computed(() => {
+  if (editingScheduleId.value) return 'Update schedule'
   if (form.manyType === 'divide') return separateSendLabel.value
   return togetherSendLabel.value
 })
@@ -338,10 +368,37 @@ function clearCcBcc() {
 }
 
 function selectSendMode(mode) {
+  if (mode === 'schedule') {
+    openScheduleDialog()
+    return
+  }
   form.manyType = mode
   if (mode === 'divide') {
     clearCcBcc()
   }
+}
+
+function formatLocalDateTime(date) {
+  const pad = value => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:00`
+}
+
+function setScheduleShortcut(kind) {
+  const date = new Date()
+  if (kind === 'tomorrow') {
+    date.setDate(date.getDate() + 1)
+    date.setHours(9, 0, 0, 0)
+  } else {
+    date.setHours(Math.max(date.getHours() + 2, 17), 0, 0, 0)
+    if (date.getTime() <= Date.now()) date.setTime(Date.now() + 2 * 60 * 60 * 1000)
+  }
+  scheduleAt.value = formatLocalDateTime(date)
+}
+
+function disablePastScheduleDates(date) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return date.getTime() < today.getTime()
 }
 
 function escapeHtml(value) {
@@ -579,6 +636,8 @@ async function applyTemplate(templateId) {
   form.subject = substitute(template.subject || '')
   defValue.value = composeWithSignature(substitute(template.content || ''), quotedContent.value)
   selectedTemplateId.value = null
+  scheduledPayload.value = null
+  scheduleAt.value = ''
 }
 
 async function saveCurrentAsTemplate() {
@@ -761,7 +820,7 @@ function attachSelectedDocuments() {
   selectedDocumentRows.value = []
 }
 
-async function sendEmail() {
+async function preparedMessage() {
   hideEmptyCcBcc()
 
   if (form.receiveEmail.length === 0) {
@@ -770,16 +829,17 @@ async function sendEmail() {
       type: 'error',
       plain: true,
     })
-    return
+    return null
   }
 
   if (!form.subject) {
-    ElMessage({
-      message: t('emptySubjectMsg'),
-      type: 'error',
-      plain: true,
-    })
-    return
+    try {
+      await ElMessageBox.confirm('This email has no subject. Send it anyway?', 'No subject', {
+        confirmButtonText: 'Continue', cancelButtonText: 'Go back', type: 'warning'
+      })
+    } catch {
+      return null
+    }
   }
 
   form.content = editor.value.getContent();
@@ -792,8 +852,56 @@ async function sendEmail() {
       type: 'error',
       plain: true,
     })
+    return null
+  }
+
+  return {...toRaw(form), signatureIncluded}
+}
+
+async function openScheduleDialog() {
+  if (sending || scheduleSaving.value) return
+  const payload = await preparedMessage()
+  if (!payload) return
+  scheduledPayload.value = payload
+  if (!editingScheduleId.value || !scheduleAt.value) setScheduleShortcut('tomorrow')
+  scheduleDialogVisible.value = true
+}
+
+async function scheduleMessage() {
+  if (!scheduledPayload.value || !scheduleAt.value) {
+    ElMessage({ message: 'Choose a date and time.', type: 'warning', plain: true })
     return
   }
+  const date = new Date(scheduleAt.value)
+  if (Number.isNaN(date.getTime()) || date.getTime() < Date.now() + 30_000) {
+    ElMessage({ message: 'Choose a future date and time.', type: 'warning', plain: true })
+    return
+  }
+  scheduleSaving.value = true
+  try {
+    const scheduleData = {
+      scheduledAt: date.toISOString(),
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Nairobi',
+      message: scheduledPayload.value
+    }
+    if (editingScheduleId.value) await emailScheduleUpdate(editingScheduleId.value, scheduleData)
+    else await emailScheduleCreate(scheduleData)
+    addRecipientRecord()
+    scheduleDialogVisible.value = false
+    show.value = false
+    resetForm()
+    window.dispatchEvent(new Event('mail:scheduled-updated'))
+    ElMessage({ message: `Email scheduled for ${date.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}.`, type: 'success', plain: true })
+  } catch (error) {
+    ElMessage({ message: error.message || 'Email could not be scheduled.', type: 'error', plain: true })
+  } finally {
+    scheduleSaving.value = false
+  }
+}
+
+async function sendEmail() {
+  const payload = await preparedMessage()
+  if (!payload) return
 
   if (sending) {
     ElMessage({
@@ -816,7 +924,7 @@ async function sendEmail() {
 
   show.value = false
 
-  emailSend({...toRaw(form), signatureIncluded}, (e) => {
+  emailSend(payload, (e) => {
     percent.value = Math.round((e.loaded * 98) / e.total)
   }).then(result => {
     const emailList = Array.isArray(result) ? result : result.emails
@@ -911,6 +1019,9 @@ function resetForm(initialContent = '') {
   form.sendType = ''
   form.emailId = 0
   form.draftId = null
+  editingScheduleId.value = null
+  scheduleAt.value = ''
+  scheduledPayload.value = null
   defValue.value = initialContent
   selectedTemplateId.value = null
   quotedContent.value = ''
@@ -1120,6 +1231,26 @@ function openDraft(draft) {
   })
   show.value = true;
   editor.value.focus()
+}
+
+async function openScheduled(record) {
+  const payload = record?.message || {}
+  await loadSenderAccounts(true)
+  resetForm()
+  Object.assign(form, {...payload, manyType: payload.manyType || 'together', draftId: null})
+  editingScheduleId.value = Number(record?.id) || null
+  showCc.value = Boolean(form.ccEmail?.length)
+  showBcc.value = Boolean(form.bccEmail?.length)
+  quotedContent.value = ''
+  const utcValue = String(record?.scheduled_at || '').replace(' ', 'T')
+  const scheduledDate = utcValue ? new Date(`${utcValue}Z`) : new Date(Date.now() + 60 * 60 * 1000)
+  scheduleAt.value = formatLocalDateTime(scheduledDate)
+  defValue.value = ''
+  setTimeout(() => {
+    defValue.value = form.content || ''
+    editor.value?.setContent?.(form.content || '')
+  })
+  show.value = true
 }
 
 const handleKeyDown = (event) => {
@@ -1386,12 +1517,28 @@ function close() {
       }
 
 .button-item {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+  min-height: 54px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hq-border);
+
+  .footer-tools,
+  .send-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .send-actions {
+    justify-self: end;
+    min-width: 172px;
+    justify-content: flex-end;
+  }
 
   .draft-status {
-    margin-left: auto;
     color: var(--hq-muted);
     font-size: 11px;
     white-space: nowrap;
@@ -1414,7 +1561,7 @@ function close() {
           min-height: 36px;
           border-radius: 6px;
           cursor: pointer;
-          margin-left: 10px;
+          margin-left: 0;
         }
 
         .att-add:hover, .att-clear:hover, .add-contact:hover, .remove-attachment:hover {
@@ -1447,6 +1594,7 @@ function close() {
           padding-right: 10px;
           max-height: 110px;
           overflow-y: auto;
+          min-width: 0;
           @media (max-width: 450px) {
             grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
           }
@@ -1467,11 +1615,30 @@ function close() {
             }
           }
         }
+
+        @media (max-width: 720px) {
+          grid-template-columns: minmax(0, 1fr) auto;
+          .footer-tools { overflow-x: auto; scrollbar-width: none; }
+          .footer-tools::-webkit-scrollbar { display: none; }
+          .att-list { grid-column: 1 / -1; grid-row: 1; max-height: 72px; }
+          .send-actions { min-width: 146px; }
+          .draft-status { display: none; }
+        }
       }
     }
   }
 
 }
+
+.schedule-copy {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.schedule-copy strong { font-size: 14px; }
+.schedule-copy span { color: var(--hq-muted); font-size: 12px; }
+.schedule-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 
 .email-row {
   white-space: nowrap;

@@ -152,6 +152,7 @@ const primaryLinks = computed(() => [
   { id: 'inbox', label: 'Inbox', icon: 'hugeicons:mailbox-01', routeName: 'email', count: counts.value.inbox },
   { id: 'sent', label: 'Sent', icon: 'cil:send', routeName: 'send', permission: 'email:send' },
   { id: 'drafts', label: 'Drafts', icon: 'fluent:document-20-regular', routeName: 'draft', permission: 'email:send', count: counts.value.draft },
+  { id: 'scheduled', label: 'Scheduled', icon: 'fluent:send-clock-20-regular', routeName: 'scheduled-mail', permission: 'email:send' },
   { id: 'starred', label: 'Starred', icon: 'solar:star-line-duotone', routeName: 'star' },
   { id: 'templates', label: 'Templates', icon: 'fluent:document-bullet-list-20-regular', routeName: 'templates' },
 ].filter(item => !item.permission || hasPerm(item.permission)))

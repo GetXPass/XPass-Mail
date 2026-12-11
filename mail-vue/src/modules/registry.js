@@ -17,7 +17,7 @@ export const workspaceModules = [
         group: 'workspace',
         available: true,
         routeName: 'email',
-        routeNames: ['email', 'mail', 'mail-folder', 'content', 'message-detail', 'send', 'draft', 'star', 'templates', 'folder-settings'],
+        routeNames: ['email', 'mail', 'mail-folder', 'content', 'message-detail', 'send', 'draft', 'scheduled-mail', 'star', 'templates', 'folder-settings'],
     },
     {
         id: 'support-inbox',

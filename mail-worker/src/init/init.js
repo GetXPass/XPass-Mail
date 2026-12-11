@@ -110,7 +110,8 @@ const dbInit = {
 			['v3_59', () => this.v3_59DB(c)],
 			['v3_60', () => this.v3_60DB(c)],
 			['v3_61', () => this.v3_61DB(c)],
-			['v3_62', () => this.v3_62DB(c)]
+			['v3_62', () => this.v3_62DB(c)],
+			['v3_63', () => this.v3_63DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3813,6 +3814,36 @@ async v3_19DB(c) {
 
 		await c.env.db.prepare(
 			`INSERT OR IGNORE INTO perm (name, perm_key, pid, type, sort) VALUES ('Manage all documents', 'documents:manage', 0, 2, 5)`
+		).run();
+	},
+
+	// v3_63: real scheduled mail. The complete compose payload is held privately
+	// in D1 until the Worker sends it, and can be edited or cancelled by its
+	// owner before dispatch.
+	async v3_63DB(c) {
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS scheduled_email (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				account_id INTEGER NOT NULL,
+				subject TEXT NOT NULL DEFAULT '',
+				recipients TEXT NOT NULL DEFAULT '[]',
+				payload TEXT NOT NULL,
+				timezone TEXT NOT NULL DEFAULT 'Africa/Nairobi',
+				scheduled_at TEXT NOT NULL,
+				status TEXT NOT NULL DEFAULT 'queued',
+				last_error TEXT NOT NULL DEFAULT '',
+				attempt_count INTEGER NOT NULL DEFAULT 0,
+				create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				sent_at TEXT
+			)
+		`).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_scheduled_email_due ON scheduled_email(status, scheduled_at)`
+		).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_scheduled_email_user ON scheduled_email(user_id, status, scheduled_at)`
 		).run();
 	},
 

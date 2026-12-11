@@ -57,6 +57,12 @@ const routes = [
                 meta: {title: 'drafts', name: 'draft', menu: true}
             },
             {
+                path: '/scheduled',
+                name: 'scheduled-mail',
+                component: () => import('@/views/scheduled/index.vue'),
+                meta: {title: 'scheduledMail', name: 'scheduled-mail', menu: true}
+            },
+            {
                 path: '/:mailbox(inbox|starred|sent|all-mail)/messages',
                 name: 'content',
                 component: () => import('@/views/content/index.vue'),

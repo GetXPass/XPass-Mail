@@ -7,6 +7,7 @@ import r2Service from './service/r2-service';
 import oauthService from './service/oauth-service';
 import analysisService from './service/analysis-service';
 import reminderService from './service/reminder-service';
+import scheduledEmailService from './service/scheduled-email-service';
 import { handleWsUpgrade } from './websocket/connect';
 import proxyService from './service/proxy-service';
 export { MailHub } from './websocket/hub';
@@ -49,6 +50,10 @@ export default {
 	},
 	email: email,
 	async scheduled(c, env, ctx) {
+		if (c.cron === '*/5 * * * *') {
+			await scheduledEmailService.processDue(env)
+			return;
+		}
 		if (c.cron === '*/30 * * * *') {
 			await analysisService.refreshEchartsCache({ env })
 			return;
