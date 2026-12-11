@@ -113,7 +113,8 @@ const dbInit = {
 			['v3_62', () => this.v3_62DB(c)],
 			['v3_63', () => this.v3_63DB(c)],
 			['v3_64', () => this.v3_64DB(c)],
-			['v3_65', () => this.v3_65DB(c)]
+			['v3_65', () => this.v3_65DB(c)],
+			['v3_66', () => this.v3_66DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3872,6 +3873,11 @@ async v3_19DB(c) {
 			await c.env.db.prepare(`ALTER TABLE crm_followup ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'`).run();
 		}
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_followup_assignee_due ON crm_followup(assigned_to, status, due_date)`).run();
+	},
+
+	async v3_66DB(c) {
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_followup_contact_due ON crm_followup(contact_id, status, due_date, due_time)`).run();
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_activities_contact_time ON crm_activities(entity_type, entity_id, is_del, occurred_at, create_time)`).run();
 	},
 
 	async v3_29DB(c) {
