@@ -108,7 +108,13 @@ const dbInit = {
 			['v3_57', () => this.v3_57DB(c)],
 			['v3_58', () => this.v3_58DB(c)],
 			['v3_59', () => this.v3_59DB(c)],
-			['v3_60', () => this.v3_60DB(c)]
+			['v3_60', () => this.v3_60DB(c)],
+			['v3_61', () => this.v3_61DB(c)],
+			['v3_62', () => this.v3_62DB(c)],
+			['v3_63', () => this.v3_63DB(c)],
+			['v3_64', () => this.v3_64DB(c)],
+			['v3_65', () => this.v3_65DB(c)],
+			['v3_66', () => this.v3_66DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3733,6 +3739,145 @@ async v3_19DB(c) {
 		await addColumn('whatsapp_conversations', 'tags', "TEXT NOT NULL DEFAULT '[]'");
 		await addColumn('whatsapp_conversations', 'crm_contact_id', 'INTEGER');
 		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_whatsapp_conversations_assignee ON whatsapp_conversations(assigned_to, status, is_del)`).run();
+	},
+
+	// v3_61: make CRM contact-organization relationship permissions available
+	// to the access editor and preserve access for roles already authorized for
+	// the corresponding contact and organization actions.
+	async v3_61DB(c) {
+		for (const [name, key, sort] of [
+			['View contact and organization links', 'contact-organizations:query', 5],
+			['Create contact and organization links', 'contact-organizations:add', 6],
+			['Edit contact and organization links', 'contact-organizations:edit', 7],
+			['Delete contact and organization links', 'contact-organizations:delete', 8]
+		]) {
+			await c.env.db.prepare(
+				`INSERT OR IGNORE INTO perm (name, perm_key, pid, type, sort) VALUES (?, ?, 0, 2, ?)`
+			).bind(name, key, sort).run();
+		}
+
+		for (const [relationshipKey, firstKey, secondKey] of [
+			['contact-organizations:query', 'contacts:query', 'organizations:query'],
+			['contact-organizations:add', 'contacts:add', 'organizations:query'],
+			['contact-organizations:edit', 'contacts:edit', 'organizations:query'],
+			['contact-organizations:delete', 'contacts:delete', 'organizations:query']
+		]) {
+			await c.env.db.prepare(`
+				INSERT OR IGNORE INTO role_perm (role_id, perm_id)
+				SELECT first_grant.role_id, relationship.perm_id
+				FROM role_perm first_grant
+				JOIN perm first_permission ON first_permission.perm_id = first_grant.perm_id
+				JOIN role_perm second_grant ON second_grant.role_id = first_grant.role_id
+				JOIN perm second_permission ON second_permission.perm_id = second_grant.perm_id
+				JOIN perm relationship ON relationship.perm_key = ?
+				WHERE first_permission.perm_key = ? AND second_permission.perm_key = ?
+			`).bind(relationshipKey, firstKey, secondKey).run();
+		}
+	},
+
+	// v3_62: documents are private by default and carry explicit member/team
+	// grants. Existing files are safely private to their current owner.
+	async v3_62DB(c) {
+		const columns = await c.env.db.prepare(`PRAGMA table_info(documents)`).all();
+		if (!(columns.results || []).some(column => column.name === 'visibility')) {
+			await c.env.db.prepare(
+				`ALTER TABLE documents ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'`
+			).run();
+		}
+
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS document_acl_grant (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				document_id INTEGER NOT NULL,
+				subject_type TEXT NOT NULL CHECK (subject_type IN ('member', 'team')),
+				subject_id INTEGER NOT NULL,
+				permission_level INTEGER NOT NULL CHECK (permission_level BETWEEN 1 AND 3),
+				created_by INTEGER NOT NULL,
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				UNIQUE (document_id, subject_type, subject_id)
+			)
+		`).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_document_acl_subject ON document_acl_grant(subject_type, subject_id, document_id)`
+		).run();
+
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS document_audit_event (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				document_id INTEGER NOT NULL,
+				actor_id INTEGER NOT NULL,
+				action TEXT NOT NULL,
+				detail TEXT NOT NULL DEFAULT '',
+				create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+			)
+		`).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_document_audit_document ON document_audit_event(document_id, create_time)`
+		).run();
+
+		await c.env.db.prepare(
+			`INSERT OR IGNORE INTO perm (name, perm_key, pid, type, sort) VALUES ('Manage all documents', 'documents:manage', 0, 2, 5)`
+		).run();
+	},
+
+	// v3_63: real scheduled mail. The complete compose payload is held privately
+	// in D1 until the Worker sends it, and can be edited or cancelled by its
+	// owner before dispatch.
+	async v3_63DB(c) {
+		await c.env.db.prepare(`
+			CREATE TABLE IF NOT EXISTS scheduled_email (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				user_id INTEGER NOT NULL,
+				account_id INTEGER NOT NULL,
+				subject TEXT NOT NULL DEFAULT '',
+				recipients TEXT NOT NULL DEFAULT '[]',
+				payload TEXT NOT NULL,
+				timezone TEXT NOT NULL DEFAULT 'Africa/Nairobi',
+				scheduled_at TEXT NOT NULL,
+				status TEXT NOT NULL DEFAULT 'queued',
+				last_error TEXT NOT NULL DEFAULT '',
+				attempt_count INTEGER NOT NULL DEFAULT 0,
+				create_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				update_time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				sent_at TEXT
+			)
+		`).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_scheduled_email_due ON scheduled_email(status, scheduled_at)`
+		).run();
+		await c.env.db.prepare(
+			`CREATE INDEX IF NOT EXISTS idx_scheduled_email_user ON scheduled_email(user_id, status, scheduled_at)`
+		).run();
+	},
+
+	// v3_64: XPass-specific lead qualification fields. Contacts, social links
+	// and follow-ups already live in their own tables; these fields describe the
+	// opportunity itself and remain searchable on the lead profile.
+	async v3_64DB(c) {
+		const columns = await c.env.db.prepare(`PRAGMA table_info(crm_leads)`).all();
+		const names = new Set((columns.results || []).map(column => column.name));
+		for (const [name, definition] of [
+			['lead_type', `TEXT NOT NULL DEFAULT 'organization'`],
+			['event_category', `TEXT NOT NULL DEFAULT ''`],
+			['research_notes', `TEXT NOT NULL DEFAULT ''`],
+		]) {
+			if (!names.has(name)) {
+				await c.env.db.prepare(`ALTER TABLE crm_leads ADD COLUMN ${name} ${definition}`).run();
+			}
+		}
+	},
+
+	async v3_65DB(c) {
+		const columns = await c.env.db.prepare(`PRAGMA table_info(crm_followup)`).all();
+		if (!(columns.results || []).some(column => column.name === 'priority')) {
+			await c.env.db.prepare(`ALTER TABLE crm_followup ADD COLUMN priority TEXT NOT NULL DEFAULT 'normal'`).run();
+		}
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_followup_assignee_due ON crm_followup(assigned_to, status, due_date)`).run();
+	},
+
+	async v3_66DB(c) {
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_followup_contact_due ON crm_followup(contact_id, status, due_date, due_time)`).run();
+		await c.env.db.prepare(`CREATE INDEX IF NOT EXISTS idx_crm_activities_contact_time ON crm_activities(entity_type, entity_id, is_del, occurred_at, create_time)`).run();
 	},
 
 	async v3_29DB(c) {

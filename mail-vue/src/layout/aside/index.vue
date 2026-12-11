@@ -226,6 +226,7 @@ const moduleGroups = computed(() => {
     for (const module of workspaceModules) {
         if (!module.available) continue;
         if (isHidden(module.id)) continue;
+        if (module.id === 'mail' && !hasPerm('email:query')) continue;
         if (module.requiredPermission && !hasPerm(module.requiredPermission)) continue;
         const group = byId[module.group];
         if (group) group.modules.push(module);

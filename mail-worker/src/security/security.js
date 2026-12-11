@@ -100,6 +100,7 @@ const requirePerms = [
 	'/crm/deals',
 	'/crm/tasks',
 	'/crm/leads',
+	'/crm/followups',
 	'/crm/activities',
 	'/crm/organizations',
 	'/crm/contact-organizations',
@@ -172,9 +173,9 @@ const premKey = {
 	'tasks:add': ['/crm/tasks'],
 	'tasks:edit': ['/crm/tasks'],
 	'tasks:delete': ['/crm/tasks'],
-	'leads:query': ['/crm/leads'],
+	'leads:query': ['/crm/leads', '/crm/followups'],
 	'leads:add': ['/crm/leads'],
-	'leads:edit': ['/crm/leads'],
+	'leads:edit': ['/crm/leads', '/crm/followups'],
 	'leads:delete': ['/crm/leads'],
 	'activities:query': ['/crm/activities'],
 	'activities:add': ['/crm/activities'],
@@ -456,6 +457,12 @@ export function pathToResourcePerm(path, permKeys, suffix) {
 		return permKeys.includes(`calendar:${suffix}`) || permKeys.includes('*');
 	}
 
+	if (resource === 'documents') {
+		return permKeys.includes(`documents:${suffix}`)
+			|| permKeys.includes('documents:manage')
+			|| permKeys.includes('*');
+	}
+
 	if (resource === 'notifications') {
 		// Reading and marking read require only read access; there is no edit perm.
 		if (/^\/notifications\/(\d+\/read|read-all)$/.test(path)) return permKeys.includes('notifications:query') || permKeys.includes('*');
@@ -517,6 +524,7 @@ export function pathToResourcePerm(path, permKeys, suffix) {
 			deals: 'deals',
 			tasks: 'tasks',
 			leads: 'leads',
+			followups: 'leads',
 			organizations: 'organizations',
 			relationships: 'contact-organizations',
 			'contact-organizations': 'contact-organizations',

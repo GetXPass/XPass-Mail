@@ -26,3 +26,23 @@ export function emailSend(form,progress) {
         noMsg: true
     })
 }
+
+export function emailScheduleCreate(data) {
+    return http.post('/email/scheduled', data)
+}
+
+export function emailScheduledList(status = '') {
+    return http.get('/email/scheduled', {params: {status}})
+}
+
+export function emailScheduledGet(id) {
+    return http.get(`/email/scheduled/${id}`)
+}
+
+export function emailScheduleUpdate(id, data) {
+    return http.put(`/email/scheduled/${id}`, data)
+}
+
+export function emailScheduleCancel(id) {
+    return http.delete(`/email/scheduled/${id}`)
+}

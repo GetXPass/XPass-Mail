@@ -77,6 +77,7 @@ app.get('/crm/activities', async (c) => {
 
 const ENTITY_SOURCES = {
 	contact: ['crm_contacts', 'name'],
+	lead: ['crm_leads', 'name'],
 	organization: ['crm_organizations', 'name'],
 	company: ['crm_organizations', 'name'],
 	deal: ['crm_deals', 'title'],

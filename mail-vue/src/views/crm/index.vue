@@ -39,6 +39,8 @@
             <div class="contact-card-details">
               <span v-if="contact.email">{{ contact.email }}</span>
               <span v-if="contact.phone">{{ contact.phone }}</span>
+              <span v-if="contact.next_followup_date" class="contact-card-followup">Next: {{ formatDate(contact.next_followup_date) }} · {{ contact.next_followup_action || 'Follow up' }}</span>
+              <span v-else class="muted-cell">No follow-up planned</span>
             </div>
             <div v-if="(contact.tags || []).length" class="contact-card-tags">
               <el-tag v-for="tag in contact.tags" :key="tag" size="small" effect="plain">{{ tag }}</el-tag>
@@ -50,7 +52,7 @@
           :data="contacts"
           class="contact-table-desktop"
           style="width: 100%"
-          @row-dblclick="row => openContact(row)"
+          @row-click="row => openContact(row)"
         >
           <el-table-column prop="name" label="Name" min-width="180">
             <template #default="scope">
@@ -64,11 +66,25 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="source" label="Source" min-width="100">
-            <template #default="scope">{{ sourceLabel(scope.row.source) }}</template>
-          </el-table-column>
           <el-table-column label="Organization" min-width="160">
             <template #default="scope">{{ scope.row.organization_name || 'Independent contact' }}</template>
+          </el-table-column>
+          <el-table-column label="Last interaction" min-width="140">
+            <template #default="scope">
+              <span :class="{ 'muted-cell': !scope.row.last_activity_at }">{{ scope.row.last_activity_at ? formatDate(scope.row.last_activity_at) : 'No interaction yet' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="Next follow-up" min-width="180">
+            <template #default="scope">
+              <div v-if="scope.row.next_followup_date" class="workflow-cell">
+                <strong>{{ formatDate(scope.row.next_followup_date) }}</strong>
+                <span>{{ scope.row.next_followup_action || 'Follow up' }}</span>
+              </div>
+              <span v-else class="muted-cell">No follow-up planned</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="Source" min-width="130">
+            <template #default="scope">{{ sourceLabel(scope.row.source) }}</template>
           </el-table-column>
           <el-table-column label="Tags" min-width="120">
             <template #default="scope">
@@ -95,6 +111,7 @@
                 size="small"
                 :loading="assigningId === scope.row.id"
                 style="width: 100%"
+                @click.stop
                 @change="value => assignContact(scope.row, value)"
               >
                 <el-option
@@ -109,8 +126,8 @@
           </el-table-column>
           <el-table-column label="Actions" fixed="right" min-width="140">
             <template #default="scope">
-              <el-button v-perm="'contacts:edit'" type="text" size="small" icon="edit" @click="openContact(scope.row)" />
-              <el-button v-perm="'contacts:delete'" type="text" size="small" icon="delete" @click="deleteContact(scope.row)" />
+              <el-button v-perm="'contacts:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.name}`" :title="`${$t('crmEdit')}: ${scope.row.name}`" @click.stop="openContact(scope.row)" />
+              <el-button v-perm="'contacts:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.name}`" :title="`${$t('crmDelete')}: ${scope.row.name}`" @click.stop="deleteContact(scope.row)" />
             </template>
           </el-table-column>
         </el-table>
@@ -529,6 +546,11 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+.workflow-cell { display: grid; gap: 2px; min-width: 0; }
+.workflow-cell strong { font-size: 12px; color: var(--hq-text); }
+.workflow-cell span { color: var(--hq-text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muted-cell { color: var(--hq-muted); }
+
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -571,6 +593,7 @@ onMounted(() => {
   .contact-card-title span, .contact-card-details { color: var(--hq-text-secondary); font-size: 12px; }
   .contact-card-details { display: grid; gap: 3px; overflow: hidden; }
   .contact-card-details span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .contact-card-followup { color: var(--hq-accent-strong); }
   .contact-card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 }
 </style>

@@ -45,8 +45,8 @@
           </el-table-column>
           <el-table-column label="Actions" fixed="right" min-width="140">
             <template #default="scope">
-              <el-button v-perm="'pipelines:edit'" type="text" size="small" icon="edit" @click="editPipeline(scope.row)" />
-              <el-button v-perm="'pipelines:delete'" type="text" size="small" icon="delete" @click="deletePipeline(scope.row)" />
+              <el-button v-perm="'pipelines:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.name}`" :title="`${$t('crmEdit')}: ${scope.row.name}`" @click="editPipeline(scope.row)" />
+              <el-button v-perm="'pipelines:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.name}`" :title="`${$t('crmDelete')}: ${scope.row.name}`" @click="deletePipeline(scope.row)" />
             </template>
           </el-table-column>
         </el-table>
@@ -101,8 +101,8 @@
             </el-table-column>
             <el-table-column label="Actions" fixed="right" min-width="140">
               <template #default="scope">
-                <el-button v-perm="'pipelines:edit'" type="text" size="small" icon="edit" @click="editStage(scope.row)" />
-                <el-button v-perm="'pipelines:delete'" type="text" size="small" icon="delete" @click="deleteStage(scope.row)" />
+                <el-button v-perm="'pipelines:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.name}`" :title="`${$t('crmEdit')}: ${scope.row.name}`" @click="editStage(scope.row)" />
+                <el-button v-perm="'pipelines:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.name}`" :title="`${$t('crmDelete')}: ${scope.row.name}`" @click="deleteStage(scope.row)" />
               </template>
             </el-table-column>
           </el-table>

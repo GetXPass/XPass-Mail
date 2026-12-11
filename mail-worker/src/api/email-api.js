@@ -2,6 +2,7 @@ import app from '../hono/hono';
 import emailService from '../service/email-service';
 import result from '../model/result';
 import userContext from '../security/user-context';
+import scheduledEmailService from '../service/scheduled-email-service';
 import attService from '../service/att-service';
 import mailboxService from '../service/mailbox-service';
 
@@ -30,6 +31,27 @@ app.get('/email/attList', async (c) => {
 app.post('/email/send', async (c) => {
 	const email = await emailService.send(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok(email));
+});
+
+app.get('/email/scheduled', async (c) => {
+	return c.json(result.ok(await scheduledEmailService.list(c, userContext.getUserId(c), c.req.query('status') || '')));
+});
+
+app.get('/email/scheduled/:id', async (c) => {
+	return c.json(result.ok(await scheduledEmailService.get(c, userContext.getUserId(c), c.req.param('id'))));
+});
+
+app.post('/email/scheduled', async (c) => {
+	return c.json(result.ok(await scheduledEmailService.create(c, userContext.getUserId(c), await c.req.json())));
+});
+
+app.put('/email/scheduled/:id', async (c) => {
+	return c.json(result.ok(await scheduledEmailService.update(c, userContext.getUserId(c), c.req.param('id'), await c.req.json())));
+});
+
+app.delete('/email/scheduled/:id', async (c) => {
+	await scheduledEmailService.cancel(c, userContext.getUserId(c), c.req.param('id'));
+	return c.json(result.ok());
 });
 
 app.put('/email/read', async (c) => {

@@ -38,7 +38,7 @@
                   <div v-for="ct in linkedContacts" :key="ct.id" class="contact-link-row">
                     <span class="contact-name">{{ ct.name }}</span>
                     <span class="contact-role">{{ ct.role || '—' }}</span>
-                    <el-button v-perm="'contact-organizations:delete'" type="text" size="small" icon="delete" @click="unlinkContact(ct)" />
+                    <el-button v-perm="'contact-organizations:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${ct.name}`" :title="`${$t('crmDelete')}: ${ct.name}`" @click="unlinkContact(ct)" />
                   </div>
                 </div>
                 <div v-else class="section-content empty">{{ $t('crmNoContactsLinked') }}</div>

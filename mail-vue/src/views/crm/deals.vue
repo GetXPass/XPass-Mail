@@ -7,7 +7,7 @@
           <h1>Opportunities</h1>
         </div>
         <div class="crm-actions">
-          <el-button v-perm="'deals:add'" type="primary" icon="plus" @click="openDealDialog">New deal</el-button>
+          <el-button v-perm="'deals:add'" type="primary" icon="plus" @click="openDealDialog">New opportunity</el-button>
           <el-button  @click="loadDeals" text circle icon="refresh" :aria-label="$t('refresh')" :title="$t('refresh')" />
         </div>
       </div>
@@ -15,7 +15,7 @@
       <el-card class="crm-card">
         <template #header>
           <div class="card-header">
-            <span class="card-label">Opportunities</span>
+            <div class="view-tabs"><button type="button" :class="{active:viewMode==='list'}" @click="viewMode='list'">List</button><button type="button" :class="{active:viewMode==='pipeline'}" @click="viewMode='pipeline'">Pipeline</button></div>
             <el-select v-model="statusFilter" placeholder="Status" size="small" style="width: 120px">
               <el-option label="All" value="" />
               <el-option label="Open" value="open" />
@@ -29,8 +29,8 @@
           </div>
         </template>
 
-        <el-table v-if="deals.length" :data="deals" style="width: 100%">
-          <el-table-column prop="title" label="Deal" min-width="200">
+        <el-table v-if="viewMode === 'list' && deals.length" :data="deals" style="width: 100%">
+          <el-table-column prop="title" label="Opportunity" min-width="200">
             <template #default="scope">{{ scope.row.title }}</template>
           </el-table-column>
           <el-table-column prop="value_cents" label="Value" min-width="120" align="right">
@@ -46,20 +46,25 @@
           </el-table-column>
           <el-table-column label="Actions" fixed="right" min-width="140">
             <template #default="scope">
-              <el-button v-perm="'deals:edit'" type="text" size="small" icon="edit" @click="editDeal(scope.row)" />
-              <el-button v-perm="'deals:delete'" type="text" size="small" icon="delete" @click="deleteDeal(scope.row)" />
+              <el-button v-perm="'deals:edit'" type="text" size="small" icon="edit" :aria-label="`${$t('crmEdit')}: ${scope.row.title}`" :title="`${$t('crmEdit')}: ${scope.row.title}`" @click="editDeal(scope.row)" />
+              <el-button v-perm="'deals:delete'" type="text" size="small" icon="delete" :aria-label="`${$t('crmDelete')}: ${scope.row.title}`" :title="`${$t('crmDelete')}: ${scope.row.title}`" @click="deleteDeal(scope.row)" />
             </template>
           </el-table-column>
         </el-table>
-        <div v-else class="empty-state">
-          <p>No deals yet.</p>
-          <el-button v-perm="'deals:add'" type="primary" @click="openDealDialog">Add your first deal</el-button>
+        <div v-else-if="viewMode === 'pipeline'" class="pipeline-view">
+          <div v-if="!pipelineFilter" class="empty-state"><p>Choose a pipeline above to see its stages.</p></div>
+          <div v-else-if="!stages.length" class="empty-state"><p>This pipeline has no stages yet.</p><el-button v-perm="'pipelines:edit'" @click="router.push({name:'crm-pipelines'})">Manage stages</el-button></div>
+          <section v-else class="pipeline-board"><article v-for="stage in stages" :key="stage.id" class="pipeline-column"><header><strong>{{ stage.name }}</strong><span>{{ dealsForStage(stage.id).length }}</span></header><button v-for="deal in dealsForStage(stage.id)" :key="deal.id" type="button" class="opportunity-card" @click="editDeal(deal)"><strong>{{ deal.title }}</strong><span>{{ formatMoney(deal.value_cents,deal.currency) }}</span><small>{{ deal.expected_close_date || 'No close date' }}</small></button><p v-if="!dealsForStage(stage.id).length">No opportunities</p></article></section>
+        </div>
+        <div v-else-if="!deals.length" class="empty-state">
+          <p>No opportunities yet.</p>
+          <el-button v-perm="'deals:add'" type="primary" @click="openDealDialog">Add your first opportunity</el-button>
         </div>
       </el-card>
 
-      <el-dialog v-model="dealDialogVisible" title="Deal" width="560px">
-        <el-form :model="dealForm" label-width="110px">
-          <el-form-item label="Title" prop="title">
+      <el-dialog v-model="dealDialogVisible" :title="dealForm.id ? 'Edit opportunity' : 'New opportunity'" width="620px">
+        <el-form :model="dealForm" label-position="top">
+          <el-form-item label="Opportunity name" prop="title">
             <el-input v-model="dealForm.title" />
           </el-form-item>
           <el-form-item label="Pipeline" prop="pipeline_id">
@@ -82,8 +87,8 @@
               <el-option v-for="c in companies" :key="c.id" :label="c.name" :value="c.id" />
             </el-select>
           </el-form-item>
-          <el-form-item label="Value (cents)" prop="value_cents">
-            <el-input-number v-model="dealForm.value_cents" :min="0" />
+          <el-form-item label="Estimated value" prop="value_amount">
+            <el-input-number v-model="dealForm.value_amount" :min="0" :precision="2" :controls="false" style="width:100%" />
           </el-form-item>
           <el-form-item label="Currency" prop="currency">
             <el-select v-model="dealForm.currency">
@@ -102,20 +107,16 @@
           <el-form-item label="Expected close date" prop="expected_close_date">
             <el-date-picker v-model="dealForm.expected_close_date" type="date" value-format="yyyy-MM-dd" />
           </el-form-item>
-          <template #footer>
-            <span class="dialog-footer">
-              <el-button @click="dealDialogVisible = false">Cancel</el-button>
-              <el-button type="primary" :loading="saving" @click="saveDeal">Save deal</el-button>
-            </span>
-          </template>
         </el-form>
+        <template #footer><span class="dialog-footer"><el-button @click="dealDialogVisible = false">Cancel</el-button><el-button type="primary" :loading="saving" @click="saveDeal">Save opportunity</el-button></span></template>
       </el-dialog>
     </div>
   </el-scrollbar>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { hasPerm } from '@/perm/perm.js'
 import { useCreateIntent } from '@/composables/useCreateIntent.js'
@@ -128,6 +129,7 @@ import { companiesList } from '@/request/companies.js'
 import { useConfirm } from '@/composables/use-confirm.js'
 
 const { confirm } = useConfirm()
+const router = useRouter()
 const statusFilter = ref('')
 const pipelineFilter = ref('')
 const deals = ref([])
@@ -137,6 +139,7 @@ const contacts = ref([])
 const companies = ref([])
 const loading = ref(false)
 const saving = ref(false)
+const viewMode = ref('list')
 
 const dealDialogVisible = ref(false)
 useCreateIntent(() => openDealDialog())
@@ -148,6 +151,7 @@ const dealForm = ref({
   contact_id: null,
   company_id: null,
   value_cents: 0,
+  value_amount: 0,
   currency: 'KES',
   status: 'open',
   expected_close_date: ''
@@ -202,9 +206,9 @@ function statusType(status) {
 
 function openDealDialog(deal = null) {
   if (deal) {
-    dealForm.value = { ...deal }
+    dealForm.value = { ...deal, value_amount: Number(deal.value_cents || 0) / 100 }
   } else {
-    dealForm.value = { id: null, title: '', pipeline_id: null, stage_id: null, contact_id: null, company_id: null, value_cents: 0, currency: 'KES', status: 'open', expected_close_date: '' }
+    dealForm.value = { id: null, title: '', pipeline_id: pipelineFilter.value || null, stage_id: null, contact_id: null, company_id: null, value_cents: 0, value_amount: 0, currency: 'KES', status: 'open', expected_close_date: '' }
   }
   dealDialogVisible.value = true
   loadReferenceData()
@@ -217,16 +221,17 @@ async function saveDeal() {
   }
   saving.value = true
   try {
+    const payload = {...dealForm.value, value_cents: Math.round(Number(dealForm.value.value_amount || 0) * 100)}
     if (dealForm.value.id) {
-      await dealsUpdate(dealForm.value.id, dealForm.value)
+      await dealsUpdate(dealForm.value.id, payload)
     } else {
-      await dealsCreate(dealForm.value)
+      await dealsCreate(payload)
     }
     dealDialogVisible.value = false
     await loadDeals()
-    ElMessage({ message: 'Deal saved.', type: 'success', plain: true })
+    ElMessage({ message: 'Opportunity saved.', type: 'success', plain: true })
   } catch (error) {
-    ElMessage({ message: error.message || 'Failed to save deal.', type: 'error', plain: true })
+    ElMessage({ message: error.message || 'Failed to save opportunity.', type: 'error', plain: true })
   } finally {
     saving.value = false
   }
@@ -237,7 +242,7 @@ function editDeal(deal) {
 }
 
 async function deleteDeal(deal) {
-  if (!await confirm(`Delete deal "${deal.title}"?`)) return
+  if (!await confirm(`Archive opportunity "${deal.title}"?`)) return
   try {
     await dealsDelete(deal.id)
     await loadDeals()
@@ -250,6 +255,9 @@ async function deleteDeal(deal) {
 watch(dealForm, (val) => {
   if (val.pipeline_id) loadStages(val.pipeline_id)
 }, { deep: true })
+watch([statusFilter,pipelineFilter], async ([,pipelineId]) => { await Promise.all([loadDeals(),loadStages(pipelineId)]) })
+function dealsForStage(stageId){return deals.value.filter(deal=>Number(deal.stage_id)===Number(stageId))}
+onMounted(()=>Promise.all([loadReferenceData(),loadDeals()]))
 </script>
 
 <style scoped>
@@ -304,6 +312,9 @@ watch(dealForm, (val) => {
   justify-content: space-between;
   margin-bottom: 12px;
 }
+.view-tabs{display:flex;gap:3px;padding:3px;border-radius:8px;background:var(--hq-page)}.view-tabs button{min-height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--hq-muted);cursor:pointer}.view-tabs button.active{background:var(--hq-selected);color:var(--hq-accent-strong)}
+.pipeline-view{overflow:auto;padding:14px}.pipeline-board{display:grid;grid-auto-columns:minmax(230px,1fr);grid-auto-flow:column;gap:10px;min-width:max-content}.pipeline-column{display:grid;align-content:start;gap:8px;width:260px;min-height:260px;padding:10px;border-radius:11px;background:var(--hq-page)}.pipeline-column header{display:flex;justify-content:space-between;gap:10px;padding:4px}.pipeline-column header span{color:var(--hq-muted);font-size:11px}.pipeline-column>p{color:var(--hq-muted);font-size:11px;text-align:center}.opportunity-card{display:grid;gap:5px;padding:11px;border:1px solid var(--hq-border);border-radius:9px;background:var(--hq-surface);color:var(--hq-text);text-align:left;cursor:pointer}.opportunity-card:hover{border-color:var(--hq-accent)}.opportunity-card span{color:var(--hq-accent-strong);font-size:12px}.opportunity-card small{color:var(--hq-muted)}
+@media(max-width:700px){.crm-container{padding:18px 12px calc(28px + env(safe-area-inset-bottom,0px))}.crm-header{align-items:flex-start}.card-header{align-items:stretch;flex-direction:column;gap:8px}.pipeline-view{padding:10px}.pipeline-column{width:230px}:deep(.el-dialog){width:calc(100vw - 20px)!important;margin-top:max(10px,env(safe-area-inset-top,0px))!important;max-height:calc(100dvh - 20px);overflow:auto}}
 
 .card-label {
   font-size: 13px;

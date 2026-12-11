@@ -17,7 +17,7 @@ export const workspaceModules = [
         group: 'workspace',
         available: true,
         routeName: 'email',
-        routeNames: ['email', 'mail', 'mail-folder', 'content', 'message-detail', 'send', 'draft', 'star', 'templates', 'folder-settings'],
+        routeNames: ['email', 'mail', 'mail-folder', 'content', 'message-detail', 'send', 'draft', 'scheduled-mail', 'star', 'templates', 'folder-settings'],
     },
     {
         id: 'support-inbox',
@@ -38,7 +38,7 @@ export const workspaceModules = [
         group: 'workspace',
         available: true,
         routeName: 'crm-overview',
-        routeNames: ['crm-contacts', 'crm-contact', 'crm-companies', 'crm-pipelines', 'crm-deals', 'crm-deal-detail', 'crm-tasks', 'crm-leads', 'crm-overview', 'crm-organizations', 'crm-organization-detail', 'crm-relationships', 'crm-events', 'crm-activities'],
+        routeNames: ['crm-contacts', 'crm-contact', 'crm-companies', 'crm-pipelines', 'crm-deals', 'crm-deal-detail', 'crm-tasks', 'crm-leads', 'crm-followups', 'social-content', 'crm-overview', 'crm-organizations', 'crm-organization-detail', 'crm-relationships', 'crm-events', 'crm-activities'],
         requiredPermission: 'contacts:query',
     },
     {
@@ -85,17 +85,6 @@ export const workspaceModules = [
         routeName: 'documents',
         routeNames: ['documents'],
         requiredPermission: 'documents:query',
-    },
-    {
-        id: 'social-content',
-        name: 'Social Plan',
-        description: 'Planned posts, media, owners, and due dates',
-        icon: 'fluent:calendar-edit-20-regular',
-        group: 'workspace',
-        available: true,
-        routeName: 'social-content',
-        routeNames: ['social-content'],
-        requiredPermission: 'social-content:query',
     },
     {
         id: 'projects',

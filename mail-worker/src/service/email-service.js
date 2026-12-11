@@ -34,6 +34,8 @@ import proxyService from './proxy-service';
 import { allRecipientsAreInternal, recipientEnvelope } from '../utils/recipient-policy';
 import { notifyMailWsFromContext } from '../websocket/notify';
 import { queueMailPush } from './push-notification-service';
+import r2Service from './r2-service';
+import { getDocument, requireDocumentAccess } from './document-acl-service';
 
 // A signature belongs to the member's personal mailbox. Shared addresses send as
 // the company, so a member's personal sign-off must never appear there.
@@ -526,6 +528,7 @@ const emailService = {
 				await sharedMailboxService.assertAccess(c, userId, source.account_id, 'view');
 			}
 		}
+		attachments = await this.resolveDocumentAttachments(c, attachments, userId);
 		const senderEmail = accountRow.email;
 
 		let userSigSettings = {};
@@ -719,6 +722,37 @@ const emailService = {
 			failedRecipients: sendParams.receiveEmail.filter(address => !sentRecipients.includes(address)),
 			error: sendError
 		};
+	},
+
+	async resolveDocumentAttachments(c, attachments = [], userId) {
+		const resolved = [];
+		for (const attachment of attachments) {
+			if (attachment?.documentId === undefined || attachment?.documentId === null) {
+				resolved.push(attachment);
+				continue;
+			}
+			const documentId = Number(attachment.documentId);
+			if (!Number.isSafeInteger(documentId) || documentId <= 0) {
+				throw new BizError('A selected document is invalid.', 400);
+			}
+			const document = await getDocument(c, documentId);
+			await requireDocumentAccess(c, userId, document, 'view');
+			const response = await r2Service.toObjResp(c, document.storage_key);
+			if (!response) {
+				throw new BizError('A selected document is no longer available.', 404);
+			}
+			const content = new Uint8Array(await response.arrayBuffer());
+			if (content.byteLength > 25 * 1024 * 1024) {
+				throw new BizError('A selected document exceeds the mail attachment limit.', 413);
+			}
+			resolved.push({
+				content,
+				filename: document.name,
+				size: document.size_bytes,
+				contentType: document.content_type || 'application/octet-stream'
+			});
+		}
+		return resolved;
 	},
 
 	// ç«™å†…å‘é€ï¼šæ™®é€šå‘é€å…±ç”¨ä¸€æ¡å‘ä»¶è®°å½•ï¼Œåˆ†å¼€å‘é€åˆ™æ¯äººä¸€æ¡ï¼Œå†å†™å…¥ç«™å†…æ”¶ä»¶ç®±ã€‚

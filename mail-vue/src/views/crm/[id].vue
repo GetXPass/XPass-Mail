@@ -13,6 +13,13 @@
         </div>
       </div>
 
+      <div v-if="primaryLoading && !contact" class="record-message" role="status">Loading contact…</div>
+      <div v-else-if="primaryError && !contact" class="record-message record-error" role="alert">
+        <p>{{ primaryError }}</p>
+        <el-button type="primary" @click="loadContact">Retry contact</el-button>
+      </div>
+      <div v-else-if="!contact" class="record-message" role="status">Contact not found.</div>
+
       <el-card v-if="contact" class="crm-card detail-card">
         <div class="detail-header">
           <div class="detail-avatar">{{ avatarInitial(contact.name) }}</div>
@@ -22,7 +29,11 @@
             <div class="detail-meta" v-if="contact.phone">{{ contact.phone }}</div>
             <div class="detail-meta" v-if="contact.address">{{ contact.address }}</div>
             <div class="detail-source">
-              <el-tag size="small">{{ contact.source }}</el-tag>
+              <el-tag size="small">{{ sourceLabel(contact.source) }}</el-tag>
+            </div>
+            <div class="detail-workflow">
+              <span><strong>Last interaction</strong> {{ contact.last_activity_at ? formatDate(contact.last_activity_at) : 'None recorded' }}</span>
+              <span><strong>Next follow-up</strong> {{ contact.next_followup_date ? `${formatDate(contact.next_followup_date)} · ${contact.next_followup_action || 'Follow up'}` : 'None planned' }}</span>
             </div>
           </div>
         </div>
@@ -34,11 +45,24 @@
                 <template #header>
                   <div class="section-title">{{ $t('crmOrganization') }}</div>
                 </template>
-                <div v-if="linkedOrganizations.length" class="section-content">
+                <div v-if="relatedState.organizations.loading" class="section-content" role="status">Loading organizations…</div>
+                <div v-else-if="relatedState.organizations.error" class="section-content record-error" role="alert">
+                  <p>{{ relatedState.organizations.error }}</p>
+                  <el-button size="small" @click="retryRelated('organizations')">Retry</el-button>
+                </div>
+                <div v-else-if="linkedOrganizations.length" class="section-content">
                   <div v-for="org in linkedOrganizations" :key="org.id" class="org-link-row">
                     <span class="org-name">{{ org.name }}</span>
                     <span class="org-role">{{ org.role || '—' }}</span>
-                    <el-button v-perm="'contact-organizations:delete'" type="text" size="small" icon="delete" @click="unlinkOrganization(org)" />
+                    <el-button
+                      v-perm="'contact-organizations:delete'"
+                      type="text"
+                      size="small"
+                      icon="delete"
+                      :aria-label="`${$t('crmDelete')}: ${org.name}`"
+                      :title="`${$t('crmDelete')}: ${org.name}`"
+                      @click="unlinkOrganization(org)"
+                    />
                   </div>
                 </div>
                 <div v-else class="section-content empty">{{ $t('crmNoCompanyLinked') }}</div>
@@ -89,7 +113,7 @@
                   </div>
                   <div class="meta-row" v-if="contact.assigned_to">
                     <span class="meta-label">{{ $t('crmAssignedTo') }}</span>
-                    <span class="meta-value">User #{{ contact.assigned_to }}</span>
+                    <span class="meta-value">{{ contact.assignee || 'Assigned' }}</span>
                   </div>
                 </div>
               </el-card>
@@ -104,7 +128,12 @@
                   <el-button v-perm="'deals:add'" type="text" size="small" icon="plus" @click="openNewDeal">{{ $t('crmNewDealFromContact') }}</el-button>
                 </div>
               </template>
-              <el-table v-if="deals.length" :data="deals" style="width: 100%">
+              <div v-if="relatedState.deals.loading" class="related-state" role="status">Loading deals…</div>
+              <div v-else-if="relatedState.deals.error" class="related-state record-error" role="alert">
+                <p>{{ relatedState.deals.error }}</p>
+                <el-button size="small" @click="retryRelated('deals')">Retry</el-button>
+              </div>
+              <el-table v-else-if="deals.length" :data="deals" style="width: 100%">
                 <el-table-column prop="title" :label="$t('crmDeal')" min-width="200">
                   <template #default="scope">{{ scope.row.title }}</template>
                 </el-table-column>
@@ -132,7 +161,12 @@
                   <el-button v-perm="'tasks:add'" type="text" size="small" icon="plus" @click="openNewTask">{{ $t('crmNewTaskFromContact') }}</el-button>
                 </div>
               </template>
-              <el-table v-if="tasks.length" :data="tasks" style="width: 100%">
+              <div v-if="relatedState.tasks.loading" class="related-state" role="status">Loading tasks…</div>
+              <div v-else-if="relatedState.tasks.error" class="related-state record-error" role="alert">
+                <p>{{ relatedState.tasks.error }}</p>
+                <el-button size="small" @click="retryRelated('tasks')">Retry</el-button>
+              </div>
+              <el-table v-else-if="tasks.length" :data="tasks" style="width: 100%">
                 <el-table-column prop="title" :label="$t('crmTask')" min-width="200">
                   <template #default="scope">{{ scope.row.title }}</template>
                 </el-table-column>
@@ -157,7 +191,12 @@
                   <el-button v-perm="'activities:add'" type="text" size="small" icon="plus" @click="openNewActivity">{{ $t('crmNewActivity') }}</el-button>
                 </div>
               </template>
-              <el-table v-if="contactActivities.length" :data="contactActivities" style="width: 100%">
+              <div v-if="relatedState.activities.loading" class="related-state" role="status">Loading activities…</div>
+              <div v-else-if="relatedState.activities.error" class="related-state record-error" role="alert">
+                <p>{{ relatedState.activities.error }}</p>
+                <el-button size="small" @click="retryRelated('activities')">Retry</el-button>
+              </div>
+              <el-table v-else-if="contactActivities.length" :data="contactActivities" style="width: 100%">
                 <el-table-column prop="occurred_at" :label="$t('crmDate')" min-width="160">
                   <template #default="scope">{{ scope.row.occurred_at ? scope.row.occurred_at.slice(0, 16) : '—' }}</template>
                 </el-table-column>
@@ -177,7 +216,7 @@
         </el-tabs>
       </el-card>
 
-      <el-dialog v-model="editDialogVisible" :title="$t('crmEditContact')" width="520px">
+      <el-dialog v-model="editDialogVisible" :title="$t('crmEditContact')" width="min(520px, calc(100vw - 32px))">
         <el-form :model="editForm" label-width="100px">
           <el-form-item :label="$t('crmName')" prop="name">
             <el-input v-model="editForm.name" />
@@ -207,19 +246,25 @@
           <el-form-item :label="$t('crmNotesLabel')" prop="notes">
             <el-input v-model="editForm.notes" type="textarea" rows="3" />
           </el-form-item>
-          <template #footer>
+        </el-form>
+        <template #footer>
             <span class="dialog-footer">
               <el-button @click="editDialogVisible = false">{{ $t('crmCancel') }}</el-button>
               <el-button type="primary" :loading="saving" @click="saveContact">{{ $t('crmSave') }}</el-button>
             </span>
-          </template>
-        </el-form>
+        </template>
       </el-dialog>
 
-      <el-dialog v-model="linkOrgDialogVisible" :title="$t('crmLinkOrganization')" width="520px">
+      <el-dialog v-model="linkOrgDialogVisible" :title="$t('crmLinkOrganization')" width="min(520px, calc(100vw - 32px))">
         <el-form :model="linkOrgForm" label-width="110px">
-          <el-form-item :label="$t('crmOrganization')" prop="organization_id">
-            <el-select v-model="linkOrgForm.organization_id" placeholder="Select organization">
+          <div v-if="organizationPickerLoading" class="picker-state" role="status">Loading organizations…</div>
+          <div v-else-if="organizationPickerError" class="picker-state record-error" role="alert">
+            <p>{{ organizationPickerError }}</p>
+            <el-button size="small" @click="loadOrganizations">Retry</el-button>
+          </div>
+          <div v-else-if="!allOrganizations.length" class="picker-state" role="status">No organizations are available to link.</div>
+          <el-form-item v-else :label="$t('crmOrganization')" prop="organization_id">
+            <el-select v-model="linkOrgForm.organization_id" placeholder="Select organization" style="width: 100%">
               <el-option v-for="o in allOrganizations" :key="o.id" :label="o.name" :value="o.id" />
             </el-select>
           </el-form-item>
@@ -235,16 +280,16 @@
           <el-form-item label="Primary" prop="is_primary">
             <el-switch v-model="linkOrgForm.is_primary" active-text="Yes" inactive-text="No" />
           </el-form-item>
-          <template #footer>
+        </el-form>
+        <template #footer>
             <span class="dialog-footer">
               <el-button @click="linkOrgDialogVisible = false">{{ $t('crmCancel') }}</el-button>
-              <el-button type="primary" :loading="linking" @click="linkOrganization">{{ $t('crmSave') }}</el-button>
+              <el-button type="primary" :loading="linking" :disabled="!allOrganizations.length" @click="linkOrganization">{{ $t('crmSave') }}</el-button>
             </span>
-          </template>
-        </el-form>
+        </template>
       </el-dialog>
 
-      <el-dialog v-model="activityDialogVisible" :title="$t('crmNewActivity')" width="560px">
+      <el-dialog v-model="activityDialogVisible" :title="$t('crmNewActivity')" width="min(560px, calc(100vw - 32px))">
         <el-form :model="activityForm" label-width="110px">
           <el-form-item :label="$t('crmActivityType')" prop="activity_type">
             <el-select v-model="activityForm.activity_type">
@@ -264,20 +309,20 @@
           <el-form-item :label="$t('crmDate')" prop="occurred_at">
             <el-date-picker v-model="activityForm.occurred_at" type="datetime" value-format="yyyy-MM-dd HH:mm:ss" />
           </el-form-item>
-          <template #footer>
+        </el-form>
+        <template #footer>
             <span class="dialog-footer">
               <el-button @click="activityDialogVisible = false">{{ $t('crmCancel') }}</el-button>
               <el-button type="primary" :loading="activitySaving" @click="createActivity">{{ $t('crmSave') }}</el-button>
             </span>
-          </template>
-        </el-form>
+        </template>
       </el-dialog>
     </div>
   </el-scrollbar>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { hasPerm } from '@/perm/perm.js'
@@ -300,6 +345,17 @@ const tasks = ref([])
 const linkedOrganizations = ref([])
 const allOrganizations = ref([])
 const contactActivities = ref([])
+const primaryLoading = ref(false)
+const primaryError = ref('')
+const organizationPickerLoading = ref(false)
+const organizationPickerError = ref('')
+const relatedState = reactive({
+  deals: { loading: false, error: '' },
+  tasks: { loading: false, error: '' },
+  organizations: { loading: false, error: '' },
+  activities: { loading: false, error: '' }
+})
+let loadSequence = 0
 
 const activeTab = ref('overview')
 
@@ -329,51 +385,102 @@ const activityForm = ref({
 const saving = ref(false)
 const linking = ref(false)
 const activitySaving = ref(false)
-const loading = ref(false)
 
 const canEdit = computed(() => hasPerm('contacts:edit'))
 const canDelete = computed(() => hasPerm('contacts:delete'))
-const canLinkOrg = computed(() => hasPerm('contact-organizations:add'))
+const canLinkOrg = computed(() => hasPerm('contact-organizations:add') && hasPerm('organizations:query'))
 const canAddDeal = computed(() => hasPerm('deals:add'))
 const canAddTask = computed(() => hasPerm('tasks:add'))
 const canAddActivity = computed(() => hasPerm('activities:add'))
 
 async function loadContact() {
-  const id = route.params.id
-  if (!id) return
-  loading.value = true
+  const id = String(route.params.id || '')
+  const sequence = ++loadSequence
+  contact.value = null
+  primaryError.value = ''
+  deals.value = []
+  tasks.value = []
+  linkedOrganizations.value = []
+  contactActivities.value = []
+  Object.values(relatedState).forEach(state => {
+    state.loading = false
+    state.error = ''
+  })
+  if (!id) {
+    primaryError.value = 'Contact ID is missing.'
+    return
+  }
+
+  primaryLoading.value = true
   try {
-    const [contactResp, dealsResp, tasksResp, activitiesResp, orgsResp, allOrgsResp] = await Promise.all([
-      contactsGet(id),
-      dealsList({ page: 1, pageSize: 100, contact_id: Number(id) }),
-      tasksList({ page: 1, pageSize: 100, contact_id: Number(id) }),
-      activitiesList({ page: 1, pageSize: 100, entity_type: 'contact', entity_id: Number(id) }),
-      contactOrganizationsList({ contact_id: Number(id) }),
-      organizationsList({ page: 1, pageSize: 200 })
-    ])
-
+    const contactResp = await contactsGet(id)
+    if (sequence !== loadSequence) return
     contact.value = contactResp || null
-
-    deals.value = dealsResp.list || []
-    tasks.value = tasksResp.list || []
-    contactActivities.value = activitiesResp.list || []
-    allOrganizations.value = allOrgsResp.list || []
-
-    const orgLinks = orgsResp || []
-    linkedOrganizations.value = orgLinks.map(link => {
-      const org = allOrganizations.value.find(o => String(o.id) === String(link.organization_id))
-      return {
-        id: link.organization_id,
-        name: org ? org.name : 'Unknown',
-        role: link.role,
-        linkId: link.id,
-        isPrimary: link.is_primary
-      }
-    })
+    if (!contact.value) return
+    void loadContactSections(id, sequence)
   } catch (error) {
-    ElMessage({ message: error.message || 'Failed to load contact.', type: 'error', plain: true })
+    if (sequence === loadSequence) primaryError.value = error.message || 'Failed to load contact.'
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) primaryLoading.value = false
+  }
+}
+
+async function loadRelatedSection(name, id, sequence, request, apply) {
+  const state = relatedState[name]
+  state.loading = true
+  state.error = ''
+  try {
+    const response = await request(id)
+    if (sequence === loadSequence) apply(response)
+  } catch (error) {
+    if (sequence === loadSequence) state.error = error.message || `Failed to load ${name}.`
+  } finally {
+    if (sequence === loadSequence) state.loading = false
+  }
+}
+
+function loadContactSections(id, sequence, only = null) {
+  const loaders = {
+    deals: () => loadRelatedSection('deals', id, sequence,
+      contactId => dealsList({ page: 1, pageSize: 100, contact_id: Number(contactId) }),
+      response => { deals.value = response.list || [] }),
+    tasks: () => loadRelatedSection('tasks', id, sequence,
+      contactId => tasksList({ page: 1, pageSize: 100, contact_id: Number(contactId) }),
+      response => { tasks.value = response.list || [] }),
+    activities: () => loadRelatedSection('activities', id, sequence,
+      contactId => activitiesList({ page: 1, pageSize: 100, entity_type: 'contact', entity_id: Number(contactId) }),
+      response => { contactActivities.value = response.list || [] }),
+    organizations: () => loadRelatedSection('organizations', id, sequence,
+      contactId => contactOrganizationsList({ contact_id: Number(contactId) }),
+      response => {
+        linkedOrganizations.value = (response || []).map(link => ({
+          id: link.organization_id,
+          name: link.organization_name || 'Unknown',
+          role: link.role,
+          linkId: link.id,
+          isPrimary: link.is_primary
+        }))
+      })
+  }
+  const selectedLoaders = only ? [loaders[only]] : Object.values(loaders)
+  return Promise.all(selectedLoaders.filter(Boolean).map(load => load()))
+}
+
+function retryRelated(name) {
+  const id = String(route.params.id || '')
+  if (id && contact.value) void loadContactSections(id, loadSequence, name)
+}
+
+async function loadOrganizations() {
+  organizationPickerLoading.value = true
+  organizationPickerError.value = ''
+  try {
+    const response = await organizationsList({ page: 1, pageSize: 200 })
+    allOrganizations.value = response.list || []
+  } catch (error) {
+    organizationPickerError.value = error.message || 'Failed to load organizations.'
+  } finally {
+    organizationPickerLoading.value = false
   }
 }
 
@@ -384,6 +491,14 @@ function formatDate(value) {
 
 function avatarInitial(name) {
   return String(name || '?').trim()[0]?.toUpperCase() || '?'
+}
+
+function sourceLabel(source) {
+  return {
+    manual: 'Manual entry', email: 'Email', whatsapp: 'WhatsApp', social_media: 'Social media',
+    personal_referral: 'Personal referral', public_information: 'Public information',
+    website: 'Website or form', event_networking: 'Event or networking', import: 'Imported list'
+  }[source] || source || 'Manual entry'
 }
 
 function formatMoney(cents, currency = 'KES') {
@@ -459,6 +574,8 @@ function openNewTask() {
 
 function openLinkOrgDialog() {
   linkOrgDialogVisible.value = true
+  linkOrgForm.value = { organization_id: null, role: '', is_primary: 0 }
+  void loadOrganizations()
 }
 
 async function linkOrganization() {
@@ -523,7 +640,7 @@ async function createActivity() {
   }
 }
 
-onMounted(loadContact)
+watch(() => route.params.id, loadContact, { immediate: true })
 </script>
 
 <style scoped>
@@ -544,6 +661,7 @@ onMounted(loadContact)
   align-items: center;
   justify-content: space-between;
   margin-bottom: 20px;
+  gap: 12px;
 }
 
 .crm-eyebrow {
@@ -564,6 +682,7 @@ onMounted(loadContact)
 
 .crm-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -613,6 +732,20 @@ onMounted(loadContact)
 
 .detail-source {
   margin-top: 12px;
+}
+
+.detail-workflow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+  color: var(--hq-text-secondary);
+  font-size: 12px;
+}
+
+.detail-workflow strong {
+  color: var(--hq-text);
+  font-weight: 600;
 }
 
 .detail-tabs {
@@ -692,6 +825,40 @@ onMounted(loadContact)
   font-style: italic;
 }
 
+.record-message,
+.related-state,
+.picker-state {
+  padding: 16px;
+  color: var(--hq-text-secondary);
+}
+
+.record-message {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  border: 1px solid var(--hq-border);
+  border-radius: 8px;
+  background: var(--hq-surface);
+}
+
+.record-error {
+  color: var(--el-color-danger);
+}
+
+.record-error p {
+  margin: 0 0 8px;
+}
+
+.related-state {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.picker-state {
+  margin-bottom: 12px;
+}
+
 .dialog-footer {
   display: flex;
   justify-content: flex-end;
@@ -702,5 +869,15 @@ onMounted(loadContact)
   .detail-grid {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 600px) {
+  .crm-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-header { align-items: flex-start; gap: 14px; }
+  .detail-workflow { display: grid; gap: 5px; }
 }
 </style>

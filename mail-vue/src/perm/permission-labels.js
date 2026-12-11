@@ -1,5 +1,5 @@
 // Turns the worker permission tree (whose `name` values come back translated,
-// often Chinese, and whose leaves expose raw `perm_key`s) into a clean,
+// often Chinese, and whose permission nodes expose raw `perm_key`s) into a clean,
 // English, human-readable catalogue grouped by module.
 //
 // The worker cannot be trusted to localise these labels for every locale, so
@@ -110,20 +110,19 @@ export function leafLabel(permKey) {
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
 }
 
-// Flatten the worker tree's leaves and regroup them under stable English module
-// headings. Returns [{ id, label, leaves: [{ perm_id, perm_key, label }] }].
+// Flatten every permission key (including actions that also parent sub-permissions)
+// and regroup them under stable English module headings.
+// Returns [{ id, label, leaves: [{ perm_id, perm_key, label }] }].
 export function groupPermissions(tree) {
   const leaves = []
   const walk = (nodes) => {
     for (const node of nodes || []) {
-      if (Array.isArray(node.children) && node.children.length) {
-        walk(node.children)
-      } else {
-        const key = readPermKey(node)
-        if (key) {
-          leaves.push({ perm_id: readPermId(node), perm_key: key, label: leafLabel(key) })
-        }
+      const children = Array.isArray(node.children) ? node.children : []
+      const key = readPermKey(node)
+      if (key && (!children.length || Number(node.type) === 2)) {
+        leaves.push({ perm_id: readPermId(node), perm_key: key, label: leafLabel(key) })
       }
+      walk(children)
     }
   }
   walk(tree)

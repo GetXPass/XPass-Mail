@@ -3,7 +3,7 @@
     <main class="social-page">
       <header class="social-head">
         <div>
-          <p class="eyebrow">GROWTH / CONTENT</p>
+          <p class="eyebrow">XPASS HQ / CRM / GROWTH</p>
           <h1>Social content plan</h1>
           <p>Plan what XPass will post, where it will appear, and when it is due. Publishing stays manual.</p>
         </div>

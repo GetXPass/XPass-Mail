@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm';
 import orm from '../entity/orm';
 import user from '../entity/user';
 import totpUtils from '../utils/totp-utils';
+import permService from '../service/perm-service';
 
 const SESSION_LIMIT_HINT = 'You already have the maximum number of sessions.';
 
@@ -217,6 +218,16 @@ app.post('/user/resetPassword', async (c) => {
 });
 
 app.get('/user/:id/security', async (c) => {
+	const actorId = userContext.getUserId(c);
+	const permissions = await permService.userPermKeys(c, actorId);
+	const canManageMemberSecurity = permissions.includes('*')
+		|| permissions.includes('user:query')
+		|| permissions.includes('user:reset-mfa')
+		|| permissions.includes('user:reset-password');
+	if (!canManageMemberSecurity) {
+		return c.json(result.fail('unauthorized', 403), 403);
+	}
+
 	const targetId = Number(c.req.param('id'));
 	const [state, sessions, history] = await Promise.all([
 		securityService.state(c, targetId),

@@ -115,8 +115,18 @@ http.interceptors.response.use((res) => {
     (error) => {
 
         if (error.response?.status === 403) {
-            location.reload();
-            return Promise.reject(error);
+            const safeError = safeApiError(
+                error.response.data,
+                error.config,
+                'You do not have access to this section.'
+            );
+            if (!error.config?.noMsg) {
+                showFailureOnce(`access:${error.config?.url || ''}`, {
+                    message: safeError.message,
+                    type: 'warning',
+                });
+            }
+            return Promise.reject(safeError);
         }
 
         const noMsg = error.config?.noMsg;

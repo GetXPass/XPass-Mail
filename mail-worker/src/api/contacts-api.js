@@ -57,6 +57,18 @@ const ORGANIZATION_SELECT = `
 	   ORDER BY r.is_primary DESC, r.id ASC LIMIT 1) AS organization_name
 `;
 
+const CONTACT_WORKFLOW_SELECT = `
+	, (SELECT MAX(COALESCE(NULLIF(a.occurred_at, ''), a.create_time))
+	   FROM crm_activities a
+	   WHERE a.entity_type = 'contact' AND a.entity_id = crm_contacts.id AND a.is_del = 0) AS last_activity_at
+	, (SELECT f.due_date FROM crm_followup f
+	   WHERE f.contact_id = crm_contacts.id AND f.status = 'open'
+	   ORDER BY f.due_date ASC, f.due_time ASC, f.id ASC LIMIT 1) AS next_followup_date
+	, (SELECT f.next_action FROM crm_followup f
+	   WHERE f.contact_id = crm_contacts.id AND f.status = 'open'
+	   ORDER BY f.due_date ASC, f.due_time ASC, f.id ASC LIMIT 1) AS next_followup_action
+`;
+
 app.get('/crm/contacts/:id', async (c) => {
 	const userId = userContext.getUserId(c);
 	const id = c.req.param('id');
@@ -68,7 +80,7 @@ app.get('/crm/contacts/:id', async (c) => {
 		teamJoin: 'SELECT team_id FROM user_team WHERE user_id = ?'
 	});
 
-	let sql = `SELECT crm_contacts.* ${ASSIGNEE_SELECT} ${ORGANIZATION_SELECT} FROM crm_contacts ${ASSIGNEE_JOIN} WHERE crm_contacts.id = ? AND crm_contacts.is_del = 0`;
+	let sql = `SELECT crm_contacts.* ${ASSIGNEE_SELECT} ${ORGANIZATION_SELECT} ${CONTACT_WORKFLOW_SELECT} FROM crm_contacts ${ASSIGNEE_JOIN} WHERE crm_contacts.id = ? AND crm_contacts.is_del = 0`;
 	const params = [id];
 	if (filter.clause) {
 		sql += ` AND ${filter.clause.replace(/crm_contacts\./g, 'crm_contacts.')}`;
@@ -96,7 +108,7 @@ app.get('/crm/contacts', async (c) => {
 		teamJoin: 'SELECT team_id FROM user_team WHERE user_id = ?'
 	});
 
-	let sql = `SELECT crm_contacts.* ${ASSIGNEE_SELECT} ${ORGANIZATION_SELECT} FROM crm_contacts ${ASSIGNEE_JOIN} WHERE crm_contacts.is_del = 0`;
+	let sql = `SELECT crm_contacts.* ${ASSIGNEE_SELECT} ${ORGANIZATION_SELECT} ${CONTACT_WORKFLOW_SELECT} FROM crm_contacts ${ASSIGNEE_JOIN} WHERE crm_contacts.is_del = 0`;
 	const params = [];
 	if (filter.clause) {
 		sql += ` AND ${filter.clause}`;

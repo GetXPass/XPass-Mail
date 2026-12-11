@@ -22,6 +22,14 @@ id = "00000000000000000000000000000001"
 binding = "r2"
 bucket_name = "xpass-local"
 
+[[durable_objects.bindings]]
+name = "ws"
+class_name = "MailHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MailHub"]
+
 #[ai]
 #binding = "ai"
 
