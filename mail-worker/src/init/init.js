@@ -111,7 +111,8 @@ const dbInit = {
 			['v3_60', () => this.v3_60DB(c)],
 			['v3_61', () => this.v3_61DB(c)],
 			['v3_62', () => this.v3_62DB(c)],
-			['v3_63', () => this.v3_63DB(c)]
+			['v3_63', () => this.v3_63DB(c)],
+			['v3_64', () => this.v3_64DB(c)]
 		];
 
 		for (const [name, apply] of steps) {
@@ -3845,6 +3846,23 @@ async v3_19DB(c) {
 		await c.env.db.prepare(
 			`CREATE INDEX IF NOT EXISTS idx_scheduled_email_user ON scheduled_email(user_id, status, scheduled_at)`
 		).run();
+	},
+
+	// v3_64: XPass-specific lead qualification fields. Contacts, social links
+	// and follow-ups already live in their own tables; these fields describe the
+	// opportunity itself and remain searchable on the lead profile.
+	async v3_64DB(c) {
+		const columns = await c.env.db.prepare(`PRAGMA table_info(crm_leads)`).all();
+		const names = new Set((columns.results || []).map(column => column.name));
+		for (const [name, definition] of [
+			['lead_type', `TEXT NOT NULL DEFAULT 'organization'`],
+			['event_category', `TEXT NOT NULL DEFAULT ''`],
+			['research_notes', `TEXT NOT NULL DEFAULT ''`],
+		]) {
+			if (!names.has(name)) {
+				await c.env.db.prepare(`ALTER TABLE crm_leads ADD COLUMN ${name} ${definition}`).run();
+			}
+		}
 	},
 
 	async v3_29DB(c) {

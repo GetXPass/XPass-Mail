@@ -4,6 +4,7 @@
     mail: 'Mail',
     compose: 'Compose',
     drafts: 'Drafts',
+    scheduledMail: 'Scheduled',
     sent: 'Sent',
     starred: 'Starred',
     templates: 'Templates',

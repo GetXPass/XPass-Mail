@@ -130,6 +130,64 @@ function leadScopeFilter(scope, userId) {
 	});
 }
 
+function cleanText(value, max = 500) {
+	return String(value ?? '').trim().slice(0, max);
+}
+
+function normaliseContacts(value) {
+	if (!Array.isArray(value)) return [];
+	return value.slice(0, 20).map((contact, index) => ({
+		name: cleanText(contact?.name, 160),
+		role_title: cleanText(contact?.role_title, 120),
+		email: cleanText(contact?.email, 254),
+		phone: cleanText(contact?.phone, 80),
+		is_primary: contact?.is_primary || index === 0 ? 1 : 0,
+	})).filter(contact => contact.name || contact.email || contact.phone);
+}
+
+function normaliseSocials(value) {
+	if (!Array.isArray(value)) return [];
+	return value.slice(0, 12).map(social => ({
+		network: cleanText(social?.network, 80),
+		url: cleanText(social?.url, 500),
+	})).filter(social => social.network || social.url);
+}
+
+async function replaceLeadRelations(c, leadId, contacts, socials) {
+	const statements = [
+		c.env.db.prepare(`DELETE FROM crm_lead_contact WHERE lead_id = ?`).bind(leadId),
+		c.env.db.prepare(`DELETE FROM crm_lead_social WHERE lead_id = ?`).bind(leadId),
+	];
+	for (const contact of normaliseContacts(contacts)) {
+		statements.push(c.env.db.prepare(
+			`INSERT INTO crm_lead_contact (lead_id, name, role_title, email, phone, is_primary) VALUES (?, ?, ?, ?, ?, ?)`
+		).bind(leadId, contact.name, contact.role_title, contact.email, contact.phone, contact.is_primary));
+	}
+	for (const social of normaliseSocials(socials)) {
+		statements.push(c.env.db.prepare(
+			`INSERT INTO crm_lead_social (lead_id, network, url) VALUES (?, ?, ?)`
+		).bind(leadId, social.network, social.url));
+	}
+	await c.env.db.batch(statements);
+}
+
+async function leadDetail(c, row) {
+	const [contacts, socials, followups, activities] = await Promise.all([
+		c.env.db.prepare(`SELECT id, name, role_title, email, phone, is_primary FROM crm_lead_contact WHERE lead_id = ? ORDER BY is_primary DESC, id ASC`).bind(row.id).all(),
+		c.env.db.prepare(`SELECT id, network, url FROM crm_lead_social WHERE lead_id = ? ORDER BY id ASC`).bind(row.id).all(),
+		c.env.db.prepare(`SELECT f.*, u.display_name AS assignee_name, u.email AS assignee_email FROM crm_followup f LEFT JOIN user u ON u.user_id = f.assigned_to WHERE f.lead_id = ? ORDER BY CASE WHEN f.status = 'open' THEN 0 ELSE 1 END, f.due_date ASC, f.due_time ASC, f.id DESC`).bind(row.id).all(),
+		c.env.db.prepare(`SELECT id, activity_type, subject, description, COALESCE(NULLIF(occurred_at, ''), create_time) AS occurred_at FROM crm_activities WHERE entity_type = 'lead' AND entity_id = ? AND is_del = 0 ORDER BY occurred_at DESC LIMIT 50`).bind(row.id).all(),
+	]);
+	return {
+		...row,
+		assignee: assigneeLabel(row),
+		contacts: contacts.results || [],
+		socials: socials.results || [],
+		followups: followups.results || [],
+		activities: activities.results || [],
+	};
+}
+
 app.get('/crm/leads/:id', async (c) => {
 	const userId = userContext.getUserId(c);
 	const id = c.req.param('id');
@@ -153,30 +211,41 @@ app.get('/crm/leads/:id', async (c) => {
 		return c.json(result.fail('Lead not found', 404));
 	}
 
-	return c.json(result.ok({ ...row, assignee: assigneeLabel(row) }));
+	return c.json(result.ok(await leadDetail(c, row)));
 });
 
 app.post('/crm/leads', async (c) => {
 	const userId = userContext.getUserId(c);
 	const body = await c.req.json();
-	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id } = body;
+	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id, contacts, socials, next_action, followup_date, followup_time, lead_type, event_category, research_notes } = body;
 	if (!String(name || '').trim()) throw new BizError('Lead name is required.', 400);
 	const assigneeId = assignee_id === null || assignee_id === '' || assignee_id === undefined
 		? userId
 		: Number(assignee_id);
 
 	const { meta } = await c.env.db.prepare(
-		`INSERT INTO crm_leads (user_id, name, email, phone, company, source, status, value_cents, currency, notes, assignee_id, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
-	).bind(userId, String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? 'manual', status ?? 'new', value_cents ?? 0, currency ?? 'KES', notes ?? '', assigneeId).run();
+		`INSERT INTO crm_leads (user_id, name, email, phone, company, source, status, value_cents, currency, notes, assignee_id, lead_type, event_category, research_notes, update_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`
+	).bind(userId, String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? 'manual', status ?? 'new', value_cents ?? 0, currency ?? 'KES', notes ?? '', assigneeId, cleanText(lead_type, 80) || 'organization', cleanText(event_category, 120), cleanText(research_notes, 5000)).run();
 
-	return c.json(result.ok({ id: meta.last_row_id }));
+	const leadId = meta.last_row_id;
+	await replaceLeadRelations(c, leadId, contacts, socials);
+	if (cleanText(next_action, 500) && cleanText(followup_date, 20)) {
+		await c.env.db.prepare(
+			`INSERT INTO crm_followup (lead_id, due_date, due_time, assigned_to, next_action, note, status, created_by) VALUES (?, ?, ?, ?, ?, ?, 'open', ?)`
+		).bind(leadId, cleanText(followup_date, 20), cleanText(followup_time, 20), assigneeId, cleanText(next_action, 500), cleanText(notes, 2000), userId).run();
+	}
+	await c.env.db.prepare(
+		`INSERT INTO crm_activities (user_id, entity_type, entity_id, activity_type, subject, description, create_time) VALUES (?, 'lead', ?, 'create', ?, ?, CURRENT_TIMESTAMP)`
+	).bind(userId, leadId, `Created lead ${String(name).trim()}`, cleanText(company, 200)).run();
+
+	return c.json(result.ok({ id: leadId }));
 });
 
 app.put('/crm/leads/:id', async (c) => {
 	const userId = userContext.getUserId(c);
 	const id = c.req.param('id');
 	const body = await c.req.json();
-	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id } = body;
+	const { name, email, phone, company, source, status, value_cents, currency, notes, assignee_id, contacts, socials, lead_type, event_category, research_notes } = body;
 	if (name !== undefined && !String(name || '').trim()) throw new BizError('Lead name is required.', 400);
 
 	const scope = await scopeService.resolveScope(c, userId);
@@ -192,8 +261,12 @@ app.put('/crm/leads/:id', async (c) => {
 	}
 
 	await c.env.db.prepare(
-		`UPDATE crm_leads SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), company = COALESCE(?, company), source = COALESCE(?, source), status = COALESCE(?, status), value_cents = COALESCE(?, value_cents), currency = COALESCE(?, currency), notes = COALESCE(?, notes), assignee_id = COALESCE(?, assignee_id), update_time = CURRENT_TIMESTAMP WHERE id = ?`
-	).bind(name === undefined ? null : String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? null, status ?? null, value_cents ?? null, currency ?? null, notes ?? null, assignee_id ?? null, id).run();
+		`UPDATE crm_leads SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), company = COALESCE(?, company), source = COALESCE(?, source), status = COALESCE(?, status), value_cents = COALESCE(?, value_cents), currency = COALESCE(?, currency), notes = COALESCE(?, notes), assignee_id = COALESCE(?, assignee_id), lead_type = COALESCE(?, lead_type), event_category = COALESCE(?, event_category), research_notes = COALESCE(?, research_notes), update_time = CURRENT_TIMESTAMP WHERE id = ?`
+	).bind(name === undefined ? null : String(name).trim(), email ?? null, phone ?? null, company ?? null, source ?? null, status ?? null, value_cents ?? null, currency ?? null, notes ?? null, assignee_id ?? null, lead_type ?? null, event_category ?? null, research_notes ?? null, id).run();
+	if (contacts !== undefined || socials !== undefined) {
+		const current = await leadDetail(c, { id: Number(id) });
+		await replaceLeadRelations(c, id, contacts ?? current.contacts, socials ?? current.socials);
+	}
 
 	await c.env.db.prepare(
 		`INSERT INTO crm_activities (user_id, entity_type, entity_id, activity_type, subject, description, create_time)
@@ -201,6 +274,63 @@ app.put('/crm/leads/:id', async (c) => {
 	).bind(userId, id, `Updated lead ${name ?? existing.name ?? ''}`, '').run();
 
 	return c.json(result.ok());
+});
+
+app.put('/crm/leads/:id/followups', async (c) => {
+	const userId = userContext.getUserId(c);
+	const id = c.req.param('id');
+	const body = await c.req.json().catch(() => ({}));
+	const dueDate = cleanText(body.due_date, 20);
+	const nextAction = cleanText(body.next_action, 500);
+	if (!dueDate) throw new BizError('Follow-up date is required.', 400);
+	if (!nextAction) throw new BizError('Next action is required.', 400);
+
+	const scope = await scopeService.resolveScope(c, userId);
+	const filter = leadScopeFilter(scope, userId);
+	const where = filter.clause ? `id = ? AND is_del = 0 AND ${filter.clause}` : 'id = ? AND is_del = 0';
+	const lead = await c.env.db.prepare(`SELECT id, name, assignee_id FROM crm_leads crm_leads WHERE ${where}`).bind(id, ...filter.params).first();
+	if (!lead) return c.json(result.fail('Lead not found', 404));
+
+	const assigneeId = body.assigned_to === null || body.assigned_to === '' || body.assigned_to === undefined
+		? (lead.assignee_id || userId)
+		: Number(body.assigned_to);
+	const { meta } = await c.env.db.prepare(
+		`INSERT INTO crm_followup (lead_id, due_date, due_time, assigned_to, next_action, note, status, remind, created_by) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)`
+	).bind(id, dueDate, cleanText(body.due_time, 20), assigneeId, nextAction, cleanText(body.note, 2000), body.remind === false ? 0 : 1, userId).run();
+	await c.env.db.prepare(
+		`INSERT INTO crm_activities (user_id, entity_type, entity_id, activity_type, subject, description, create_time) VALUES (?, 'lead', ?, 'follow_up', ?, ?, CURRENT_TIMESTAMP)`
+	).bind(userId, id, nextAction, `Due ${dueDate}${body.due_time ? ` ${cleanText(body.due_time, 20)}` : ''}`).run();
+	return c.json(result.ok({ id: meta.last_row_id }));
+});
+
+app.put('/crm/leads/:leadId/followups/:followupId', async (c) => {
+	const userId = userContext.getUserId(c);
+	const leadId = c.req.param('leadId');
+	const followupId = c.req.param('followupId');
+	const body = await c.req.json().catch(() => ({}));
+	const scope = await scopeService.resolveScope(c, userId);
+	const filter = leadScopeFilter(scope, userId);
+	const where = filter.clause ? `id = ? AND is_del = 0 AND ${filter.clause}` : 'id = ? AND is_del = 0';
+	const lead = await c.env.db.prepare(`SELECT id FROM crm_leads crm_leads WHERE ${where}`).bind(leadId, ...filter.params).first();
+	if (!lead) return c.json(result.fail('Lead not found', 404));
+
+	const current = await c.env.db.prepare(`SELECT * FROM crm_followup WHERE id = ? AND lead_id = ?`).bind(followupId, leadId).first();
+	if (!current) return c.json(result.fail('Follow-up not found', 404));
+	const status = body.status === 'completed' ? 'completed' : (body.status === 'open' ? 'open' : current.status);
+	await c.env.db.prepare(
+		`UPDATE crm_followup SET due_date = ?, due_time = ?, assigned_to = ?, next_action = ?, note = ?, status = ?, remind = ?, completed_at = ?, update_time = CURRENT_TIMESTAMP WHERE id = ? AND lead_id = ?`
+	).bind(
+		body.due_date === undefined ? current.due_date : cleanText(body.due_date, 20),
+		body.due_time === undefined ? current.due_time : cleanText(body.due_time, 20),
+		body.assigned_to === undefined ? current.assigned_to : body.assigned_to,
+		body.next_action === undefined ? current.next_action : cleanText(body.next_action, 500),
+		body.note === undefined ? current.note : cleanText(body.note, 2000),
+		status,
+		body.remind === undefined ? current.remind : (body.remind ? 1 : 0),
+		status === 'completed' ? new Date().toISOString() : null,
+		followupId, leadId
+	).run();
+	return c.json(result.ok({ id: Number(followupId), status }));
 });
 
 app.delete('/crm/leads/:id', async (c) => {
