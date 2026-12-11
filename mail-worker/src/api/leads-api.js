@@ -74,6 +74,36 @@ app.get('/crm/leads', async (c) => {
 	return c.json(result.ok({ list, total: countRow?.cnt ?? 0 }));
 });
 
+app.get('/crm/followups', async (c) => {
+	const userId = userContext.getUserId(c);
+	const { bucket = 'open', assignee } = c.req.query();
+	const scope = await scopeService.resolveScope(c, userId);
+	const filter = leadScopeFilter(scope, userId);
+	const conditions = ['crm_leads.is_del = 0'];
+	const params = [];
+	if (filter.clause) { conditions.push(filter.clause); params.push(...filter.params); }
+
+	if (bucket === 'today') conditions.push(`f.status = 'open' AND f.due_date = date('now', 'localtime')`);
+	else if (bucket === 'overdue') conditions.push(`f.status = 'open' AND f.due_date < date('now', 'localtime')`);
+	else if (bucket === 'upcoming') conditions.push(`f.status = 'open' AND f.due_date > date('now', 'localtime')`);
+	else if (bucket === 'completed') conditions.push(`f.status = 'completed'`);
+	else if (bucket !== 'all') conditions.push(`f.status = 'open'`);
+	if (assignee === 'me') { conditions.push('f.assigned_to = ?'); params.push(userId); }
+
+	const rows = await c.env.db.prepare(`
+		SELECT f.*, crm_leads.name AS lead_name, crm_leads.company, crm_leads.status AS lead_status,
+			u.display_name AS assignee_name, u.email AS assignee_email
+		FROM crm_followup f
+		JOIN crm_leads crm_leads ON crm_leads.id = f.lead_id
+		LEFT JOIN user u ON u.user_id = f.assigned_to
+		WHERE ${conditions.join(' AND ')}
+		ORDER BY CASE f.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+			CASE WHEN f.status = 'open' THEN f.due_date END ASC, f.update_time DESC
+		LIMIT 300
+	`).bind(...params).all();
+	return c.json(result.ok(rows.results || []));
+});
+
 // Assignment needs the explicit assign permission; view or edit rights are not
 // enough to hand a lead to another member.
 app.put('/crm/leads/:id/assignee', async (c) => {
@@ -295,8 +325,8 @@ app.put('/crm/leads/:id/followups', async (c) => {
 		? (lead.assignee_id || userId)
 		: Number(body.assigned_to);
 	const { meta } = await c.env.db.prepare(
-		`INSERT INTO crm_followup (lead_id, due_date, due_time, assigned_to, next_action, note, status, remind, created_by) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?)`
-	).bind(id, dueDate, cleanText(body.due_time, 20), assigneeId, nextAction, cleanText(body.note, 2000), body.remind === false ? 0 : 1, userId).run();
+		`INSERT INTO crm_followup (lead_id, due_date, due_time, assigned_to, next_action, note, status, remind, created_by, priority) VALUES (?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`
+	).bind(id, dueDate, cleanText(body.due_time, 20), assigneeId, nextAction, cleanText(body.note, 2000), body.remind === false ? 0 : 1, userId, ['high','low'].includes(body.priority) ? body.priority : 'normal').run();
 	await c.env.db.prepare(
 		`INSERT INTO crm_activities (user_id, entity_type, entity_id, activity_type, subject, description, create_time) VALUES (?, 'lead', ?, 'follow_up', ?, ?, CURRENT_TIMESTAMP)`
 	).bind(userId, id, nextAction, `Due ${dueDate}${body.due_time ? ` ${cleanText(body.due_time, 20)}` : ''}`).run();
@@ -318,7 +348,7 @@ app.put('/crm/leads/:leadId/followups/:followupId', async (c) => {
 	if (!current) return c.json(result.fail('Follow-up not found', 404));
 	const status = body.status === 'completed' ? 'completed' : (body.status === 'open' ? 'open' : current.status);
 	await c.env.db.prepare(
-		`UPDATE crm_followup SET due_date = ?, due_time = ?, assigned_to = ?, next_action = ?, note = ?, status = ?, remind = ?, completed_at = ?, update_time = CURRENT_TIMESTAMP WHERE id = ? AND lead_id = ?`
+		`UPDATE crm_followup SET due_date = ?, due_time = ?, assigned_to = ?, next_action = ?, note = ?, status = ?, remind = ?, completed_at = ?, priority = ?, update_time = CURRENT_TIMESTAMP WHERE id = ? AND lead_id = ?`
 	).bind(
 		body.due_date === undefined ? current.due_date : cleanText(body.due_date, 20),
 		body.due_time === undefined ? current.due_time : cleanText(body.due_time, 20),
@@ -328,6 +358,7 @@ app.put('/crm/leads/:leadId/followups/:followupId', async (c) => {
 		status,
 		body.remind === undefined ? current.remind : (body.remind ? 1 : 0),
 		status === 'completed' ? new Date().toISOString() : null,
+		body.priority === undefined ? current.priority : (['high','low'].includes(body.priority) ? body.priority : 'normal'),
 		followupId, leadId
 	).run();
 	return c.json(result.ok({ id: Number(followupId), status }));

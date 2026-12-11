@@ -62,18 +62,18 @@
 
           <div class="crm-card">
             <div class="crm-card-head">
-              <span class="crm-card-label">Tasks due</span>
-              <button type="button" class="crm-link-btn" @click="go('crm-tasks')">View all</button>
+              <span class="crm-card-label">Follow-ups due</span>
+              <button type="button" class="crm-link-btn" @click="go('crm-followups')">View all</button>
             </div>
             <p v-if="loading" class="crm-empty">Loading…</p>
-            <p v-else-if="!myTasks.length" class="crm-empty">Nothing assigned to you.</p>
+            <p v-else-if="!myFollowups.length" class="crm-empty">Nothing assigned to you.</p>
             <ul v-else class="crm-list">
-              <li v-for="task in myTasks" :key="task.id" class="crm-row" @click="go('crm-tasks')">
+              <li v-for="task in myFollowups" :key="task.id" class="crm-row" @click="go('crm-leads', {open: task.lead_id})">
                 <div class="crm-row-copy">
-                  <strong>{{ task.title }}</strong>
-                  <small>{{ task.due_at ? 'Due ' + formatDate(task.due_at) : 'No due date' }}</small>
+                  <strong>{{ task.next_action }}</strong>
+                  <small>{{ task.lead_name }} · {{ task.due_date ? 'Due ' + formatDate(task.due_date) : 'No due date' }}</small>
                 </div>
-                <span v-if="task.due_at && isOverdue(task.due_at)" class="crm-badge st-overdue">Overdue</span>
+                <span v-if="task.due_date && isOverdue(task.due_date)" class="crm-badge st-overdue">Overdue</span>
               </li>
             </ul>
           </div>
@@ -135,8 +135,8 @@
           <button v-perm="'contacts:query'" type="button" class="quick-link" @click="go('crm-contacts')">My contacts</button>
           <button v-perm="'organizations:query'" type="button" class="quick-link" @click="go('crm-organizations')">My accounts</button>
           <button v-perm="'deals:query'" type="button" class="quick-link" @click="go('crm-deals')">My opportunities</button>
-          <button v-perm="'tasks:query'" type="button" class="quick-link" @click="go('crm-tasks')">My follow-ups</button>
-          <button v-perm="'events:query'" type="button" class="quick-link" @click="go('crm-events')">Linked events</button>
+          <button v-perm="'leads:query'" type="button" class="quick-link" @click="go('crm-followups')">My follow-ups</button>
+          <button v-perm="'social-content:query'" type="button" class="quick-link" @click="go('social-content')">Social plan</button>
         </div>
       </section>
     </div>
@@ -147,30 +147,25 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
-import { useUserStore } from '@/store/user.js'
 import { contactsList } from '@/request/contacts.js'
 import { pipelinesList } from '@/request/pipelines.js'
 import { dealsList } from '@/request/deals.js'
 import { stagesList } from '@/request/stages.js'
-import { tasksList } from '@/request/tasks.js'
 import { organizationsList } from '@/request/organizations.js'
 import { eventsList } from '@/request/events.js'
-import { leadsList } from '@/request/leads.js'
+import { leadsList, leadFollowupsList } from '@/request/leads.js'
 import { activitiesList } from '@/request/activities.js'
 
 const router = useRouter()
-const userStore = useUserStore()
 const loading = ref(false)
 const loadError = ref(false)
 
 const myLeads = ref([])
 const myDeals = ref([])
-const myTasks = ref([])
+const myFollowups = ref([])
 const stages = ref([])
 const openDeals = ref([])
 const activities = ref([])
-
-const me = computed(() => String(userStore.user?.id || ''))
 
 const totalOpenValue = computed(() =>
   openDeals.value.reduce((sum, deal) => sum + (Number(deal.value_cents) || 0), 0)
@@ -199,14 +194,14 @@ async function loadData() {
     const [leads, deals, tasks, stageRows, allOpen, activityRows] = await Promise.allSettled([
       leadsList({ page: 1, pageSize: 5 }),
       dealsList({ page: 1, pageSize: 5, status: 'open' }),
-      tasksList({ page: 1, pageSize: 5, assigned_to: me.value, status: 'pending' }),
+      leadFollowupsList({ bucket: 'all', assignee: 'me' }),
       stagesList({ page: 1, pageSize: 50 }),
       dealsList({ page: 1, pageSize: 100, status: 'open' }),
       activitiesList({ page: 1, pageSize: 6 }),
     ])
     myLeads.value = leads.status === 'fulfilled' ? (leads.value.list ?? []) : []
     myDeals.value = deals.status === 'fulfilled' ? (deals.value.list ?? []) : []
-    myTasks.value = tasks.status === 'fulfilled' ? (tasks.value.list ?? []) : []
+    myFollowups.value = tasks.status === 'fulfilled' ? (tasks.value ?? []).filter(item => item.status === 'open').slice(0, 5) : []
     stages.value = stageRows.status === 'fulfilled' ? (stageRows.value.list ?? []) : []
     openDeals.value = allOpen.status === 'fulfilled' ? (allOpen.value.list ?? []) : []
     activities.value = activityRows.status === 'fulfilled' ? (activityRows.value.list ?? []) : []

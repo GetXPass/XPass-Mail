@@ -169,6 +169,12 @@ const routes = [
                 meta: {title: 'crmLeads', name: 'crm-leads', menu: true}
             },
             {
+                path: '/crm/follow-ups',
+                name: 'crm-followups',
+                component: () => import('@/views/crm/followups.vue'),
+                meta: {title: 'Follow-ups', name: 'crm-followups', menu: true}
+            },
+            {
                 path: '/crm/overview',
                 name: 'crm-overview',
                 component: () => import('@/views/crm/overview.vue'),
@@ -263,10 +269,14 @@ const routes = [
                 meta: {title: 'finance', name: 'finance', menu: true}
             },
             {
-                path: '/social-content',
+                path: '/crm/social-plan',
                 name: 'social-content',
                 component: () => import('@/views/social-content/index.vue'),
                 meta: {title: 'Social Plan', name: 'social-content', menu: true}
+            },
+            {
+                path: '/social-content',
+                redirect: {name: 'social-content'}
             },
             {
                 path: '/whatsapp',

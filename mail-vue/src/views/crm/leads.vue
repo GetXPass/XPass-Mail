@@ -184,19 +184,20 @@
           </section>
           <section class="profile-kpis"><div><span>Estimated value</span><strong>{{ formatMoney(activeLead.value_cents, activeLead.currency) }}</strong></div><div><span>Owner</span><strong>{{ activeLead.assignee || 'Unassigned' }}</strong></div><div><span>Source</span><strong>{{ sourceLabel(activeLead.source) }}</strong></div></section>
           <section class="profile-section"><div class="profile-section-head"><h3>People</h3><el-button v-perm="'leads:edit'" text @click="openLeadDialog(activeLead)">Edit profile</el-button></div><div v-if="activeLead.contacts?.length" class="people-list"><article v-for="person in activeLead.contacts" :key="person.id"><strong>{{ person.name || 'Contact' }}</strong><span>{{ person.role_title || 'Representative' }}</span><a v-if="person.email" :href="`mailto:${person.email}`">{{ person.email }}</a><a v-if="person.phone" :href="`tel:${person.phone}`">{{ person.phone }}</a></article></div><p v-else class="profile-empty">No contact person added yet.</p></section>
-          <section class="profile-section"><div class="profile-section-head"><h3>Follow-ups</h3><el-button v-perm="'leads:edit'" type="primary" plain @click="followupVisible = true">Add follow-up</el-button></div><div v-if="activeLead.followups?.length" class="followup-list"><article v-for="item in activeLead.followups" :key="item.id" :class="{done:item.status==='completed'}"><button v-perm="'leads:edit'" type="button" class="followup-check" :aria-label="item.status === 'completed' ? 'Reopen follow-up' : 'Complete follow-up'" @click="toggleFollowup(item)">{{ item.status === 'completed' ? '✓' : '' }}</button><div><strong>{{ item.next_action }}</strong><span>{{ formatFollowupDate(item) }} · {{ item.assignee_name || item.assignee_email || 'Owner' }}</span><p v-if="item.note">{{ item.note }}</p></div></article></div><p v-else class="profile-empty">No follow-up scheduled. Add the next action so this lead does not go cold.</p></section>
+          <section class="profile-section"><div class="profile-section-head"><h3>Follow-ups</h3><el-button v-perm="'leads:edit'" type="primary" plain @click="followupVisible = true">Add follow-up</el-button></div><div v-if="activeLead.followups?.length" class="followup-list"><article v-for="item in activeLead.followups" :key="item.id" :class="{done:item.status==='completed'}"><button v-perm="'leads:edit'" type="button" class="followup-check" :aria-label="item.status === 'completed' ? 'Reopen follow-up' : 'Complete follow-up'" @click="toggleFollowup(item)">{{ item.status === 'completed' ? '✓' : '' }}</button><div><strong>{{ item.next_action }}</strong><span><b class="followup-priority" :class="`p-${item.priority || 'normal'}`">{{ item.priority || 'normal' }}</b> · {{ formatFollowupDate(item) }} · {{ item.assignee_name || item.assignee_email || 'Owner' }}</span><p v-if="item.note">{{ item.note }}</p></div></article></div><p v-else class="profile-empty">No follow-up scheduled. Add the next action so this lead does not go cold.</p></section>
           <section class="profile-section"><h3>Research and context</h3><p class="profile-notes">{{ activeLead.research_notes || activeLead.notes || 'No research notes yet.' }}</p><div v-if="activeLead.socials?.length" class="social-list"><a v-for="social in activeLead.socials" :key="social.id" :href="normaliseSocialUrl(social.url)" target="_blank" rel="noopener">{{ social.network || 'Social profile' }} · {{ social.url }}</a></div></section>
           <section class="profile-section"><h3>Activity</h3><div v-if="activeLead.activities?.length" class="activity-list"><article v-for="activity in activeLead.activities" :key="activity.id"><i></i><div><strong>{{ activity.subject || activity.activity_type }}</strong><span>{{ formatDateTime(activity.occurred_at) }}</span><p v-if="activity.description">{{ activity.description }}</p></div></article></div><p v-else class="profile-empty">No activity recorded yet.</p></section>
         </div>
       </el-drawer>
 
-      <el-dialog v-model="followupVisible" title="Add follow-up" width="480px"><el-form :model="followupForm" label-position="top"><el-form-item label="Next action"><el-input v-model="followupForm.next_action" placeholder="What needs to happen next?" /></el-form-item><div class="form-grid"><el-form-item label="Date"><el-date-picker v-model="followupForm.due_date" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item><el-form-item label="Time"><el-time-picker v-model="followupForm.due_time" value-format="HH:mm" format="HH:mm" style="width:100%" /></el-form-item></div><el-form-item label="Owner"><el-select v-model="followupForm.assigned_to" filterable clearable><el-option v-for="member in members" :key="member.userId" :label="member.label" :value="member.userId" /></el-select></el-form-item><el-form-item label="Note"><el-input v-model="followupForm.note" type="textarea" :rows="3" /></el-form-item></el-form><template #footer><div class="dialog-footer"><el-button @click="followupVisible=false">Cancel</el-button><el-button type="primary" :loading="followupSaving" @click="saveFollowup">Save follow-up</el-button></div></template></el-dialog>
+      <el-dialog v-model="followupVisible" title="Add follow-up" width="480px"><el-form :model="followupForm" label-position="top"><el-form-item label="Next action"><el-input v-model="followupForm.next_action" placeholder="What needs to happen next?" /></el-form-item><div class="form-grid"><el-form-item label="Date"><el-date-picker v-model="followupForm.due_date" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item><el-form-item label="Time"><el-time-picker v-model="followupForm.due_time" value-format="HH:mm" format="HH:mm" style="width:100%" /></el-form-item><el-form-item label="Priority"><el-select v-model="followupForm.priority"><el-option label="High" value="high"/><el-option label="Normal" value="normal"/><el-option label="Low" value="low"/></el-select></el-form-item><el-form-item label="Owner"><el-select v-model="followupForm.assigned_to" filterable clearable><el-option v-for="member in members" :key="member.userId" :label="member.label" :value="member.userId" /></el-select></el-form-item></div><el-form-item label="Note"><el-input v-model="followupForm.note" type="textarea" :rows="3" /></el-form-item></el-form><template #footer><div class="dialog-footer"><el-button @click="followupVisible=false">Cancel</el-button><el-button type="primary" :loading="followupSaving" @click="saveFollowup">Save follow-up</el-button></div></template></el-dialog>
     </div>
   </el-scrollbar>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { hasPerm } from '@/perm/perm.js'
 import { useCreateIntent } from '@/composables/useCreateIntent.js'
@@ -206,6 +207,7 @@ import { useTeamMembers } from '@/composables/use-team-members.js'
 import { useConfirm } from '@/composables/use-confirm.js'
 
 const { confirm } = useConfirm()
+const route = useRoute()
 const search = ref('')
 const statusFilter = ref('')
 const leads = ref([])
@@ -254,7 +256,7 @@ const leadForm = ref({
   research_notes: '', value_amount: 0, contact_name: '', contact_role: '',
   social_network: '', social_url: '', next_action: '', followup_date: '', followup_time: ''
 })
-const followupForm = ref({next_action:'',due_date:'',due_time:'',assigned_to:null,note:''})
+const followupForm = ref({next_action:'',due_date:'',due_time:'',priority:'normal',assigned_to:null,note:''})
 
 const canAdd = computed(() => hasPerm('leads:add'))
 const canEdit = computed(() => hasPerm('leads:edit'))
@@ -395,7 +397,7 @@ async function saveFollowup() {
   try {
     await leadFollowupCreate(activeLead.value.id, followupForm.value)
     followupVisible.value = false
-    followupForm.value = {next_action:'',due_date:'',due_time:'',assigned_to:activeLead.value.assignee_id || null,note:''}
+    followupForm.value = {next_action:'',due_date:'',due_time:'',priority:'normal',assigned_to:activeLead.value.assignee_id || null,note:''}
     activeLead.value = await leadGet(activeLead.value.id)
     await loadLeads()
     ElMessage({message:'Follow-up scheduled.',type:'success',plain:true})
@@ -429,9 +431,9 @@ async function deleteLead(lead) {
   }
 }
 
-onMounted(() => {
-  loadLeads()
-  loadMembers()
+onMounted(async () => {
+  await Promise.all([loadLeads(), loadMembers()])
+  if (route.query.open) await openLeadProfile({id: route.query.open})
 })
 </script>
 
@@ -591,6 +593,7 @@ onMounted(() => {
 .followup-check { display:grid; width:22px; height:22px; place-items:center; border:1px solid var(--hq-border); border-radius:50%; background:transparent; color:var(--hq-success); cursor:pointer; }
 .followup-list article > div { display:grid; gap:3px; }
 .followup-list span,.followup-list p { margin:0; color:var(--hq-muted); font-size:11px; }
+.followup-priority{font-size:9px;font-weight:700;text-transform:uppercase}.followup-priority.p-high{color:var(--hq-danger)}.followup-priority.p-normal{color:var(--hq-accent-strong)}
 .social-list { display:grid; gap:6px; margin-top:12px; }
 .social-list a { color:var(--hq-text-secondary); font-size:11px; }
 .activity-list { display:grid; gap:0; }

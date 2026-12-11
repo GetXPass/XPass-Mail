@@ -4,6 +4,10 @@ export function leadsList(params) {
     return http.get('/crm/leads', { params });
 }
 
+export function leadFollowupsList(params) {
+    return http.get('/crm/followups', { params });
+}
+
 export function leadsCreate(data) {
     return http.post('/crm/leads', data);
 }
