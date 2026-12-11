@@ -29,7 +29,11 @@
             <div class="detail-meta" v-if="contact.phone">{{ contact.phone }}</div>
             <div class="detail-meta" v-if="contact.address">{{ contact.address }}</div>
             <div class="detail-source">
-              <el-tag size="small">{{ contact.source }}</el-tag>
+              <el-tag size="small">{{ sourceLabel(contact.source) }}</el-tag>
+            </div>
+            <div class="detail-workflow">
+              <span><strong>Last interaction</strong> {{ contact.last_activity_at ? formatDate(contact.last_activity_at) : 'None recorded' }}</span>
+              <span><strong>Next follow-up</strong> {{ contact.next_followup_date ? `${formatDate(contact.next_followup_date)} · ${contact.next_followup_action || 'Follow up'}` : 'None planned' }}</span>
             </div>
           </div>
         </div>
@@ -109,7 +113,7 @@
                   </div>
                   <div class="meta-row" v-if="contact.assigned_to">
                     <span class="meta-label">{{ $t('crmAssignedTo') }}</span>
-                    <span class="meta-value">User #{{ contact.assigned_to }}</span>
+                    <span class="meta-value">{{ contact.assignee || 'Assigned' }}</span>
                   </div>
                 </div>
               </el-card>
@@ -489,6 +493,14 @@ function avatarInitial(name) {
   return String(name || '?').trim()[0]?.toUpperCase() || '?'
 }
 
+function sourceLabel(source) {
+  return {
+    manual: 'Manual entry', email: 'Email', whatsapp: 'WhatsApp', social_media: 'Social media',
+    personal_referral: 'Personal referral', public_information: 'Public information',
+    website: 'Website or form', event_networking: 'Event or networking', import: 'Imported list'
+  }[source] || source || 'Manual entry'
+}
+
 function formatMoney(cents, currency = 'KES') {
   if (cents == null) return '—'
   const amount = (Number(cents) / 100).toFixed(2)
@@ -722,6 +734,20 @@ watch(() => route.params.id, loadContact, { immediate: true })
   margin-top: 12px;
 }
 
+.detail-workflow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 12px;
+  color: var(--hq-text-secondary);
+  font-size: 12px;
+}
+
+.detail-workflow strong {
+  color: var(--hq-text);
+  font-weight: 600;
+}
+
 .detail-tabs {
   margin-top: 0;
 }
@@ -850,5 +876,8 @@ watch(() => route.params.id, loadContact, { immediate: true })
     align-items: flex-start;
     flex-direction: column;
   }
+
+  .detail-header { align-items: flex-start; gap: 14px; }
+  .detail-workflow { display: grid; gap: 5px; }
 }
 </style>
